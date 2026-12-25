@@ -10,27 +10,53 @@ Your chair is empty, but everyone can still hear you. Do it again to come back.
 Slipring sits between your webcam and Google Meet as a virtual camera and microphone. Everything runs on your own computer.
 
 - **Gesture or hotkey** to vanish and appear
-- **Your outline, not a box:** a body-shaped flash, tracked live on the graphics card
+- **Your outline, not a box:** a body-shaped flash, tracked live
 - **Your voice stays live** while you are gone, and a label on your own screen keeps reminding you
 - **Works in OBS too**, for recording
 
 ## Will it work for me?
-It was built for one desk: Arch Linux, Hyprland, an RTX 2070 Super, an OBSBOT Tiny 3 Lite and Google Meet in Chrome.
-Nothing else has been tested.
 
-| Needed | Notes |
-|---|---|
-| Linux with PipeWire | No Windows or macOS version |
-| NVIDIA graphics card | Without one the outline runs on the processor, probably too slowly for the flash |
-| A 1080p webcam | If its exposure, colour and focus cannot be controlled, Slipring leaves them on automatic |
-| Headphones | Otherwise the call hears the sounds twice |
-| A desktop with layer-shell, such as Hyprland, Sway or KDE | Only for the on-screen label |
+| Needed | Linux | MacBook |
+|---|---|---|
+| System | Linux with PipeWire | macOS on Apple Silicon or Intel |
+| Graphics | NVIDIA is fastest; the processor works, slowly | Apple Silicon uses CoreML; Intel Macs are slower |
+| Camera | 1080p webcam | Built-in FaceTime camera; 720p is scaled to 1080p |
+| Virtual camera | v4l2loopback device **Slipring** | **OBS Virtual Camera** (install OBS once) |
+| Virtual mic | PipeWire **Slipring-Mic** | **BlackHole 2ch** |
+| Headphones | Yes, otherwise the call hears the sounds twice | Same |
+| On-screen label | Hyprland, Sway, KDE or another layer-shell desktop | A small always-on-top label |
 
-## Install
+The original Linux desk was Arch, Hyprland, an RTX 2070 Super, an OBSBOT Tiny 3 Lite and Google Meet in Chrome.
+This fork also runs on a MacBook. Use Meet in Chrome.
+
+## Install on a MacBook
+
+Full detail, including privacy clicks and a test card, is in [docs/setup-macos.md](docs/setup-macos.md).
+
+    brew install uv git ffmpeg
+    brew install --cask obs
+    brew install blackhole-2ch
+
+Restart the Mac after BlackHole. Then:
+
+1. Open OBS, allow the permissions it asks for, click **Start Virtual Camera**, then **Stop Virtual Camera**, and quit OBS.
+2. In **System Settings → Privacy & Security**, allow **Camera** and **Microphone** for Terminal.
+3. Clone this fork and install:
+
+    git clone https://github.com/randomk/slipring && cd slipring
+    uv sync
+    uv run python tools/fetch_models.py
+    uv run python -m slipring.config
+    mkdir -p ~/.local/bin && ln -sf "$PWD/.venv/bin/slipring" ~/.local/bin/slipring
+
+Intel Macs also need `xcode-select --install`. Apple Silicon is the faster Mac target.
+
+## Install on Linux
+
 On Arch:
 
     sudo pacman -S --needed uv git ffmpeg v4l-utils psmisc v4l2loopback-dkms linux-headers gtk4-layer-shell python-gobject
-    git clone https://github.com/AhsanAyaz/slipring && cd slipring
+    git clone https://github.com/randomk/slipring && cd slipring
     uv sync                                  # large: it includes NVIDIA's CUDA libraries
     uv run python tools/fetch_models.py      # 23 MB, checked against known checksums
     uv run python -m slipring.config         # creates ~/.config/slipring
@@ -42,8 +68,13 @@ Then follow [docs/setup.md](docs/setup.md) for the virtual camera, the `slipring
 1. Set your lights and chair. Turn off any tracking the camera does itself. Put your headphones on.
 2. Close whatever is using the webcam, then run `slipring run`.
 3. Sit still while the camera settles, step out when told, and come back after the beep.
-4. In the call choose camera **Slipring**, mic **Slipring-Mic**, and **your headphones as speaker**. Never pick a speaker with
-   Slipring in its name: the call would hear itself. If the camera is not listed, reload the page.
+4. In the call choose the virtual camera and mic, and **your headphones as speaker**. Never pick a speaker with
+   Slipring or BlackHole in its name: the call would hear itself. If the camera is not listed, reload the page.
+
+| | Linux | MacBook |
+|---|---|---|
+| Camera in Meet | **Slipring** | **OBS Virtual Camera** |
+| Microphone in Meet | **Slipring-Mic** | **BlackHole 2ch** |
 
 You start invisible. **Your mic is live the whole time.**
 
@@ -53,25 +84,30 @@ You start invisible. **Your mic is live the whole time.**
 | Two fingertips together at the forehead or temple, held 0.4 s | Vanish or appear |
 | `slipring toggle` | The same, even if the gesture is not seen |
 | `slipring retake` | New room photo; 30 seconds to step out |
-| `slipring mute` | Mute or unmute your voice; the effects are still heard. Works after Slipring has stopped, too |
+| `slipring mute` | Mute or unmute your voice; the effects are still heard. On Linux this still works after Slipring has stopped |
 | `slipring status` | What is happening now |
 | `slipring quit`, Ctrl+C | Stop, and put the camera's settings back |
 
 `toggle`, `retake` and `mute` make good hotkeys. The label shows on your own screens; sharing a whole screen shows it to others.
 
+On a Mac, bind those commands in Shortcuts or Karabiner. See [docs/setup-macos.md](docs/setup-macos.md).
+
 ## If something goes wrong
-- **Slipring stops during a call:** the call keeps your voice. Choose your real camera, or run `slipring run` again.
-- **No voice after quitting:** a mute outlives Slipring. Run `slipring mute`, or choose your real mic in the call.
+- **Slipring stops during a call:** the call keeps your voice on Linux. On a Mac, choose your real camera and mic, or run `slipring run` again.
+- **No voice after quitting:** on Linux a mute outlives Slipring. Run `slipring mute`, or choose your real mic in the call. On a Mac the virtual mic stops with Slipring.
 - **No beep after stepping out:** after 12 seconds, the terminal and the label say what is in the way and where in the picture:
   something shaped like a person, or something moving.
 - **"The camera is in use":** the message names the program. Close it there.
 - **You moved something, or the light changed a lot:** take a new room photo.
 - **The virtual camera is missing after a kernel update:** restart the computer.
+- **Mac camera permission:** allow Camera for Terminal, then start Slipring again.
 
 ## Settings
 `~/.config/slipring/config.toml`: sounds, hold time, where the label sits, camera and mic. The mic is your default one unless you
 name another. Any audio file you have the rights to can be a sound. Test a new one in a real call first
 (`uv run python tools/ping_test.py pings`): Meet's noise cancellation removes sounds that are unlike speech.
+
+On a Mac, `camera = "0"` is the built-in camera. `uv run python tools/list_devices.py` prints the others.
 
 ## How it works
 MediaPipe finds the face and hand, Robust Video Matting cuts out the person, a small shader draws the flash, and a photo of the
@@ -88,4 +124,5 @@ you pass on a version, changed or not, it must come with its source under the sa
 Not included in this repository, and under their own terms:
 - [Robust Video Matting](https://github.com/PeterL1n/RobustVideoMatting) model, GPL-3.0, downloaded by `fetch_models.py`
 - [MediaPipe](https://github.com/google-ai-edge/mediapipe) and its hand and face models, Apache-2.0
-- NVIDIA's CUDA libraries, proprietary, installed by `uv sync`
+- NVIDIA's CUDA libraries, proprietary, installed by `uv sync` on Linux
+- [OBS Studio](https://obsproject.com) and [BlackHole](https://existential.audio/blackhole/), installed separately on a Mac

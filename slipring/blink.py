@@ -2,6 +2,8 @@
 
 An instance belongs to the thread that created it.
 """
+import sys
+
 import cv2
 import moderngl
 import numpy as np
@@ -12,8 +14,8 @@ W, H = 1920, 1080
 PINCH = (0.34, 0.86)        # width and height of the pinched silhouette
 CENTRE = 0.42               # where the glint sits, from the top of the head to the bottom of the picture
 
-SHADER = """
-#version 330
+_GLSL = "330 core" if sys.platform == "darwin" else "330"
+SHADER = "#version " + _GLSL + """
 uniform sampler2D room, live, person, glow;   // glow: r = tight halo, g = wide bloom
 uniform int kind, stage;
 uniform vec2 centre, pinch;
@@ -51,8 +53,11 @@ void main() {
 
 class Blink:
     def __init__(self):
-        self._gl = moderngl.create_standalone_context(backend="egl")
-        quad = "#version 330\nvoid main() { gl_Position = vec4(gl_VertexID == 1 ? 3 : -1, gl_VertexID == 2 ? 3 : -1, 0, 1); }"
+        if sys.platform == "darwin":
+            self._gl = moderngl.create_standalone_context(require=330)
+        else:
+            self._gl = moderngl.create_standalone_context(backend="egl")
+        quad = f"#version {_GLSL}\nvoid main() {{ gl_Position = vec4(gl_VertexID == 1 ? 3 : -1, gl_VertexID == 2 ? 3 : -1, 0, 1); }}"
         self._program = self._gl.program(vertex_shader=quad, fragment_shader=SHADER)
         self._draw = self._gl.vertex_array(self._program, [])
         self._textures = {"room": self._gl.texture((W, H), 3), "live": self._gl.texture((W, H), 3),

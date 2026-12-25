@@ -8,13 +8,20 @@ license-files = ["LICENSE"]
 authors = [{ name = "Muhammad Ahsan Ayaz" }]
 requires-python = ">=3.12,<3.13"
 dependencies = [
-    "mediapipe>=1.5",
-    "onnxruntime-gpu[cuda,cudnn]>=1.32",
+    "mediapipe>=1.5; sys_platform != 'darwin' or platform_machine != 'x86_64'",
+    # Last MediaPipe wheel for Intel Macs. It needs numpy 1.x, so those machines get a separate stack.
+    "mediapipe==0.10.21; sys_platform == 'darwin' and platform_machine == 'x86_64'",
+    "onnxruntime-gpu[cuda,cudnn]>=1.32; sys_platform == 'linux'",
+    "onnxruntime>=1.32; sys_platform == 'darwin' and platform_machine != 'x86_64'",
+    "onnxruntime==1.23.2; sys_platform == 'darwin' and platform_machine == 'x86_64'",
     "moderngl>=5.13",
-    "numpy>=2.5",
+    "numpy>=2.5; sys_platform != 'darwin' or platform_machine != 'x86_64'",
+    "numpy>=1.26,<2; sys_platform == 'darwin' and platform_machine == 'x86_64'",
+    "pyvirtualcam>=0.14; sys_platform == 'darwin'",
+    "sounddevice>=0.5; sys_platform == 'darwin'",
 ]
 [project.urls]
-Repository = "https://github.com/AhsanAyaz/slipring"
+Repository = "https://github.com/randomk/slipring"
 
 [project.scripts]
 slipring = "slipring.cli:main"

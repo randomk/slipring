@@ -193,3 +193,7 @@ class Player:
     def close(self):
         for output in self._outputs:
             output.close()
+
+
+if __import__("sys").platform == "darwin":
+    from .audio_darwin import BUS, MIC, MicMissing, MicState, Mixer, Player, VirtualMic  # noqa: F401

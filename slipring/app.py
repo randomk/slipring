@@ -10,17 +10,18 @@ from .camera import Camera
 from .config import Config, SetupError, load
 from .engine import Engine
 from .hands import MODELS, HandWatcher
+from .host import DARWIN, default_output
 from .matte import Matte
-from .output import VirtualCamera
+from .output import open_virtual_camera
 
-OUTPUT = "/dev/video43"
+OUTPUT = default_output()
 NEEDED = ("rvm.onnx", "hand.task", "face.tflite")
 log = logging.getLogger(__name__)
 
 
 class Sink:
     def __init__(self, device: str = OUTPUT):
-        self._camera = VirtualCamera(device)
+        self._camera = open_virtual_camera(device)
         self.send, self.close = self._camera.send, self._camera.close
 
 
@@ -31,9 +32,25 @@ def _output_name() -> str | None:
         return None
 
 
+def _obs_app() -> Path | None:
+    for path in (Path("/Applications/OBS.app"), Path.home() / "Applications/OBS.app"):
+        if path.exists():
+            return path
+    return None
+
+
 def _check():
     """Find missing pieces before touching the camera."""
-    if _output_name() != "Slipring":
+    if DARWIN:
+        if _obs_app() is None:
+            raise SetupError("OBS Studio is missing. Install it with: brew install --cask obs\n"
+                             "Then open OBS once, click Start Virtual Camera, Stop Virtual Camera, and quit OBS. "
+                             "See docs/setup-macos.md.")
+        try:
+            import pyvirtualcam  # noqa: F401
+        except ImportError as e:
+            raise SetupError("pyvirtualcam is missing. From this folder run: uv sync") from e
+    elif _output_name() != "Slipring":
         raise SetupError(f"The Slipring virtual camera ({OUTPUT}) is missing. This can happen after a kernel update: restart the "
                          "computer, then see docs/setup.md if it is still missing.")
     missing = [name for name in NEEDED if not (MODELS / name).exists()]
@@ -56,13 +73,20 @@ def assemble(settings: Config | None = None, say=print):
         try:
             voice = VirtualMic(settings.mic)
             voice.up()  # leaves an existing mute alone: opening the mic must be the user's own doing
+            if DARWIN:
+                undo.append(voice.down)  # on a Mac the mixer lives in this process
             player = Player()
         except (subprocess.CalledProcessError, OSError) as e:
-            raise SetupError(f"The sound system did not answer: {e}. Is PipeWire running?") from e
+            hint = "Grant Microphone access in System Settings, and check that BlackHole is installed." if DARWIN \
+                else "Is PipeWire running?"
+            raise SetupError(f"The sound system did not answer: {e}. {hint}") from e
         undo.append(player.close)
         blink = Blink()
         undo.append(blink.close)
-        sink = Sink()
+        try:
+            sink = Sink()
+        except OSError as e:
+            raise SetupError(str(e)) from e
         undo.append(sink.close)
         yield Engine(cam, Matte(), lambda on_event: HandWatcher(on_event, hold=settings.hold), blink, player, sink,
                      mic=voice, hold=settings.hold, vanish=settings.vanish, arrive=settings.arrive, say=say)

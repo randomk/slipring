@@ -7,12 +7,19 @@ import threading
 from pathlib import Path
 
 from .control import SOCKET, AlreadyRunning, NotRunning, Server, send
+from .host import DARWIN, label_python, notify
 
 RETAKE_PATIENCE = 30  # seconds to step out after pressing the key
 REMINDER = """Slipring. Before you start:
   - Wear headphones, or the call will hear the sounds twice.
   - Turn the camera's own AI tracking off.
   - In the call, choose camera "Slipring", mic "Slipring-Mic", and your headphones as speaker.
+"""
+MAC_REMINDER = """Slipring. Before you start:
+  - Wear headphones, or the call will hear the sounds twice.
+  - Close Photo Booth, FaceTime, Zoom and any other app using the camera.
+  - In the call, choose camera "OBS Virtual Camera", mic "BlackHole 2ch", and your headphones as speaker.
+  - Never pick BlackHole as the speaker: the call would hear itself.
 """
 
 
@@ -42,9 +49,9 @@ def _assemble():
 
 
 def _start_label(settings):
-    """The label runs under the system Python, which has GTK."""
+    """The label runs under the system Python on Linux, which has GTK. On a Mac it uses Tk."""
     try:
-        return subprocess.Popen(["/usr/bin/python3", str(Path(__file__).with_name("indicator.py")),
+        return subprocess.Popen([label_python(), str(Path(__file__).with_name("indicator.py")),
                                  settings.indicator_corner, settings.indicator_monitor],
                                 stdin=subprocess.PIPE, text=True)
     except OSError as e:
@@ -86,7 +93,7 @@ def _mute_without_slipring() -> int:
     text = f"Slipring is not running. Slipring-Mic is now {'LIVE' if state.muted else 'MUTED'}."
     print(text)
     if not sys.stdout.isatty():  # pressed as a hotkey: there is no label to look at
-        subprocess.run(["notify-send", "Slipring", text], check=False)
+        notify("Slipring", text)
     return 0
 
 
@@ -98,7 +105,7 @@ def run() -> int:
     try:
         config.create(config.HOME)
         settings = config.load(config.HOME)
-        print(REMINDER, flush=True)
+        print(MAC_REMINDER if DARWIN else REMINDER, flush=True)
         running = {}
         server = Server(running, SOCKET)  # first, so a second start never touches the camera
     except (config.ConfigError, AlreadyRunning) as e:
@@ -128,7 +135,10 @@ def run() -> int:
         return 1
     finally:
         server.close()
-    print(f"Stopped. The camera's settings are back to normal. Slipring-Mic is still {'MUTED' if muted else 'LIVE'}.")
+    if DARWIN:
+        print("Stopped. The camera is free again. On a Mac the virtual mic stops with Slipring: pick your real mic in the call.")
+    else:
+        print(f"Stopped. The camera's settings are back to normal. Slipring-Mic is still {'MUTED' if muted else 'LIVE'}.")
     return 0
 
 

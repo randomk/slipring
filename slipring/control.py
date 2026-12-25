@@ -1,12 +1,13 @@
 """One JSON line each way over a local socket, so hotkeys can reach the running program."""
 import json
 import logging
-import os
 import socket
 import threading
 from pathlib import Path
 
-SOCKET = Path(os.environ.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}") / "slipring/control.sock"
+from .host import runtime_socket
+
+SOCKET = runtime_socket()
 log = logging.getLogger(__name__)
 
 

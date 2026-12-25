@@ -33,3 +33,12 @@ class VirtualCamera:
 
     def close(self):
         os.close(self._fd)
+
+
+def open_virtual_camera(device: str | None = None):
+    """Linux writes to v4l2loopback. A Mac writes to the OBS Virtual Camera."""
+    import sys
+    if sys.platform == "darwin":
+        from .output_darwin import VirtualCamera as MacCamera
+        return MacCamera(device)
+    return VirtualCamera(device or "/dev/video43")

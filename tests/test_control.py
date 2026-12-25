@@ -259,10 +259,10 @@ def test_mute_works_after_slipring_has_stopped(program, monkeypatch, capsys):
             Voice.muted = muted
     monkeypatch.setattr(audio, "VirtualMic", Voice)
     told = []
-    monkeypatch.setattr(cli.subprocess, "run", lambda command, **k: told.append(command))  # no real desktop notification
+    monkeypatch.setattr(cli, "notify", lambda title, text: told.append((title, text)))  # no real desktop notification
     assert cli.main(["mute"]) == 0 and Voice.muted is False
     assert "live" in capsys.readouterr().out.lower()
-    assert told[0][0] == "notify-send"  # a hotkey has no terminal, and there is no label any more
+    assert told[0][0] == "Slipring"  # a hotkey has no terminal, and there is no label any more
 
 
 def test_setup_problem_is_a_message_not_a_traceback(program, monkeypatch, capsys):
