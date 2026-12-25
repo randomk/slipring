@@ -88,7 +88,8 @@ Slipring needs a picture of the room without you. Normally you step out for a mo
 **What is sent:** one picture of your room, with you cut out of it before it leaves the computer. Nothing is sent after that, and
 never any sound. With the default model it goes to a provider that does not keep it.
 **What you get:** your real room, except for the part that was behind you. That part is invented: believable, but not what is there.
-If it does not work, you are asked to step out as usual. `slipring retake` draws a new one, and costs the same again.
+If it does not work, you are asked to step out as usual. `slipring retake` draws a new one, and costs the same again. On a laptop
+you need one whenever the lid has been moved: the camera then sees the room from another angle.
 
 ## Controls
 | | |

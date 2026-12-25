@@ -142,4 +142,6 @@ Sitting normally, 73% of what is behind a person never comes into view, and fill
 
 One picture each, judged by eye. The default goes to an endpoint without data retention; FLUX had none when this was tried.
 Whole engine, seen as close as on a laptop, nobody leaving the picture: the room was ready after 16.5 s, then 4 of 4 gestures.
-A test checks that the picture sent is the same whatever the person looks like. Not done yet: a live run in the user's own room.
+A test checks that the picture sent is the same whatever the person looks like.
+Live at a MacBook, in the user's own room: ready in about 20 s without leaving the chair, then 2 of 2 gestures. After the lid had
+been moved, `slipring retake` made one for the new angle in 13 s. The user, on how it looks in Google Meet: "it looks good".
