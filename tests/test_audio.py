@@ -1,11 +1,17 @@
+"""The PipeWire side of slipring.audio. On a Mac that module hands over to audio_darwin, which test_macos.py covers."""
+import importlib.util
 import json
 import subprocess
+from unittest import mock
 
 import numpy as np
 import pytest
 
-from slipring import audio
-from slipring.audio import Mixer, MicMissing, VirtualMic
+_spec = importlib.util.find_spec("slipring.audio")
+audio = importlib.util.module_from_spec(_spec)
+with mock.patch("sys.platform", "linux"):
+    _spec.loader.exec_module(audio)
+Mixer, MicMissing, VirtualMic = audio.Mixer, audio.MicMissing, audio.VirtualMic
 
 
 class FakePactl:

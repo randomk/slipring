@@ -34,6 +34,7 @@ def parts(monkeypatch, tmp_path):
     for model in app.NEEDED:
         (tmp_path / model).touch()
     monkeypatch.setattr(app, "_output_name", lambda: "Slipring")
+    monkeypatch.setattr(app, "DARWIN", False)
     return log, broken, tmp_path
 
 

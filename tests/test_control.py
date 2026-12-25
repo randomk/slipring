@@ -3,9 +3,11 @@ import os
 import socket
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 from contextlib import contextmanager
+from pathlib import Path
 
 import pytest
 
@@ -43,8 +45,10 @@ class Engine:
 
 
 @pytest.fixture
-def path(tmp_path):
-    return tmp_path / "slipring" / "control.sock"
+def path():
+    """Not in tmp_path: on a Mac that is longer than the 104 characters a socket's path may have."""
+    with tempfile.TemporaryDirectory(dir="/tmp") as folder:
+        yield Path(folder) / "slipring" / "control.sock"
 
 
 @pytest.fixture
@@ -174,11 +178,13 @@ def test_quit_restores_the_camera(program, path):
     assert events == ["camera open", "camera restored"] and not path.exists()
 
 
-def test_run_creates_the_settings_and_reminds(program, path, tmp_path, capsys):
+@pytest.mark.parametrize("mac, word", [(False, "tracking"), (True, "blackhole")])
+def test_run_creates_the_settings_and_reminds(program, path, tmp_path, monkeypatch, capsys, mac, word):
+    monkeypatch.setattr(cli, "DARWIN", mac)
     threading.Thread(target=lambda: (time.sleep(0.5), send("quit", path))).start()
     cli.main(["run"])
     said = capsys.readouterr().out.lower()
-    assert "headphones" in said and "tracking" in said
+    assert "headphones" in said and word in said
     assert (tmp_path / "config/config.toml").exists()
 
 

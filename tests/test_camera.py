@@ -7,6 +7,7 @@ import cv2
 import numpy as np
 import pytest
 
+from slipring import camera
 from slipring.camera import Camera, CameraBusy, CameraClosed, CameraMissing
 
 AUTO = {"auto_exposure": 0, "white_balance_automatic": 1, "focus_automatic_continuous": 1}
@@ -63,6 +64,7 @@ def script(path, text):
 
 @pytest.fixture
 def ctl(tmp_path, monkeypatch):
+    monkeypatch.setattr(camera, "DARWIN", False)  # on a Mac too: or every test waits for the real camera's permission
     fake = tmp_path / "fake"
     fake.mkdir()
     script(fake / "v4l2-ctl", FAKE_CTL)
