@@ -117,6 +117,27 @@ def test_stale_socket_is_replaced(path):
     assert not path.exists()
 
 
+def test_close_survives_shutdown_on_a_listening_socket(path):
+    """macOS raises ENOTCONN when shutdown() is called on a listening Unix socket."""
+    server = Server(cli.commands(Engine()), path)
+
+    class Unconnected:
+        def __init__(self, real):
+            self._real = real
+
+        def shutdown(self, how):
+            raise OSError(57, "Socket is not connected")
+
+        def __getattr__(self, name):
+            return getattr(self._real, name)
+
+    server._socket = Unconnected(server._socket)
+    server.close()
+    assert not path.exists()
+    with pytest.raises(NotRunning):
+        send("status", path)
+
+
 def test_second_start_is_refused_and_leaves_the_first_alone(engine, path):
     with pytest.raises(AlreadyRunning):
         Server({}, path)

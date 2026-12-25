@@ -4,6 +4,12 @@ import sys
 print("Cameras")
 try:
     import cv2
+    if sys.platform == "darwin":
+        from slipring.camera_darwin import CameraDenied, authorize_camera
+        try:
+            authorize_camera("0")
+        except CameraDenied as e:
+            raise SystemExit(str(e)) from e
     backend = cv2.CAP_AVFOUNDATION if sys.platform == "darwin" else cv2.CAP_V4L2
     found = False
     for index in range(6):
