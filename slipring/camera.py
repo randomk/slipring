@@ -10,6 +10,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 
+from .camera_darwin import CameraDenied, authorize_camera
 from .host import DARWIN, camera_hint, default_camera
 
 SAVED = Path.home() / ".local/state/slipring/camera.json"
@@ -116,6 +117,11 @@ class Camera:
         self._newest, self._locked, self._closing = None, None, threading.Event()
         self._settling = threading.Lock()
         self._cap = None
+        if DARWIN:  # permission first, on this thread: the capture thread cannot show the prompt
+            try:
+                authorize_camera(device)
+            except CameraDenied as e:
+                raise CameraMissing(str(e)) from e
         self._thread = threading.Thread(target=self._run, daemon=True)
         self._thread.start()
         end = time.monotonic() + 4

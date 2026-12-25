@@ -19,3 +19,9 @@ def test_runtime_socket_is_an_absolute_sock_path():
 def test_camera_hint_names_the_device():
     text = host.camera_hint("/dev/video0")
     assert "/dev/video0" in text or "camera" in text.lower()
+
+
+def test_mac_camera_hint_points_at_privacy_settings(monkeypatch):
+    monkeypatch.setattr(host, "DARWIN", True)
+    text = host.camera_hint("0")
+    assert "Privacy & Security → Camera" in text

@@ -19,7 +19,8 @@ class VirtualCamera:
             raise OSError(
                 "The OBS Virtual Camera could not be opened. Install OBS Studio 30 or later, open it once, "
                 "click Start Virtual Camera, then Stop Virtual Camera, quit OBS, and allow the camera "
-                f"extension in System Settings → Privacy & Security. ({e})"
+                "extension in System Settings → General → Login Items & Extensions → Camera Extensions "
+                f"(or Privacy & Security on older macOS). ({e})"
             ) from e
 
     def send(self, frame: np.ndarray):

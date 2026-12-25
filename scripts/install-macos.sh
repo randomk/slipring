@@ -160,7 +160,7 @@ Slipring is installed.
 
 Do these once:
   1. Open OBS. Allow the permissions it asks for. Click Start Virtual Camera, then Stop Virtual Camera.
-     If macOS asks, approve the OBS camera extension in System Settings → Privacy & Security. Then quit OBS.
+     If macOS asks, approve the OBS camera extension in System Settings → General → Login Items & Extensions → Camera Extensions (or Privacy & Security on older macOS). Then quit OBS.
   2. When Terminal, iTerm or Python asks, allow Camera and Microphone.
      You can also allow them in System Settings → Privacy & Security.
   3. Test the virtual camera:

@@ -50,5 +50,6 @@ def label_python() -> str:
 def camera_hint(device: str) -> str:
     if DARWIN:
         return (f"No picture from camera {device}. Is the camera awake? Grant Camera access in "
-                "System Settings → Privacy & Security → Camera, then start Slipring again.")
+                "System Settings → Privacy & Security → Camera, then start Slipring again. "
+                "If macOS never asked, start Slipring from Terminal so the permission prompt can appear.")
     return f"No picture from {device}. Is the camera plugged in and awake?"

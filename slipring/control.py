@@ -79,7 +79,13 @@ class Server:
             return {"ok": False, "message": f"{command} failed: {e}"}
 
     def close(self):
-        self._socket.shutdown(socket.SHUT_RDWR)
-        self._socket.close()
+        try:
+            self._socket.shutdown(socket.SHUT_RDWR)
+        except OSError:
+            pass  # a listening Unix socket is not connected; macOS and BSD raise ENOTCONN
+        try:
+            self._socket.close()
+        except OSError:
+            pass
         self._thread.join(timeout=3)
         self._path.unlink(missing_ok=True)

@@ -1,10 +1,14 @@
 """macOS backends, exercised with fakes so they can run on Linux too."""
+import threading
+
 import numpy as np
 import pytest
 
-from slipring import audio_darwin, output_darwin
+from slipring import audio_darwin, camera, output_darwin
 from slipring.audio_darwin import Mixer, find_blackhole, find_device, find_input
-from slipring.camera import _device_id, _fit
+from slipring.camera import Camera, CameraMissing, _device_id, _fit
+from slipring.camera_darwin import (AUTHORIZED, DENIED, NOT_DETERMINED, RESTRICTED, CameraDenied,
+                                    authorize_camera)
 
 
 DEVICES = [
@@ -84,3 +88,101 @@ def test_obs_camera_receives_1080p_bgr(monkeypatch):
     assert created["cam"].frames[0].shape == (1080, 1920, 3) and created["cam"].closed
     with pytest.raises(ValueError, match="1920x1080"):
         output_darwin.VirtualCamera().send(np.zeros((720, 1280, 3), np.uint8))
+
+
+def test_obs_open_failure_names_both_camera_extension_settings(monkeypatch):
+    class FakeModule:
+        class PixelFormat:
+            BGR = "BGR"
+
+        @staticmethod
+        def Camera(**kwargs):
+            raise RuntimeError("Device not found")
+
+    monkeypatch.setitem(__import__("sys").modules, "pyvirtualcam", FakeModule)
+    with pytest.raises(OSError, match="Camera Extensions") as e:
+        output_darwin.VirtualCamera()
+    text = str(e.value)
+    assert "Login Items & Extensions" in text and "Privacy & Security" in text
+
+
+def _auth(**kwargs):
+    kwargs.setdefault("say", lambda *_: None)
+    kwargs.setdefault("spin", lambda *_: None)
+    kwargs.setdefault("on_main", lambda: True)
+    authorize_camera("0", **kwargs)
+
+
+def test_authorized_camera_does_not_probe():
+    probed = []
+    _auth(status=lambda: AUTHORIZED, probe=lambda device: probed.append(device) or True)
+    assert probed == []
+
+
+def test_camera_permission_is_requested_on_the_main_thread_and_waited_for():
+    states = iter([NOT_DETERMINED, NOT_DETERMINED, AUTHORIZED])
+    probed, spun = [], []
+    _auth(status=lambda: next(states), probe=lambda device: probed.append(device) or False,
+          spin=lambda seconds: spun.append(seconds), wait=1)
+    assert probed == ["0"] and spun
+
+
+@pytest.mark.parametrize("state", [DENIED, RESTRICTED])
+def test_denied_camera_permission_points_at_privacy_settings(state):
+    with pytest.raises(CameraDenied, match="Privacy & Security → Camera"):
+        _auth(status=lambda: state, probe=lambda device: False)
+
+
+def test_camera_permission_must_run_on_the_main_thread():
+    with pytest.raises(CameraDenied, match="main thread"):
+        _auth(status=lambda: AUTHORIZED, probe=lambda device: True, on_main=lambda: False)
+
+
+def test_camera_permission_timeout_says_how_to_allow_it():
+    with pytest.raises(CameraDenied, match="Privacy & Security → Camera"):
+        _auth(status=lambda: NOT_DETERMINED, probe=lambda device: False, wait=0.05)
+
+
+def test_refusing_the_camera_prompt_is_reported():
+    states = iter([NOT_DETERMINED, DENIED])
+    with pytest.raises(CameraDenied, match="denied or restricted"):
+        _auth(status=lambda: next(states), probe=lambda device: False)
+
+
+class _Frames:
+    def read(self):
+        return True, np.zeros((720, 1280, 3), np.uint8)
+
+    def release(self):
+        pass
+
+
+def test_mac_camera_asks_for_permission_before_the_worker_opens_it(monkeypatch, tmp_path):
+    order = []
+    monkeypatch.setattr(camera, "DARWIN", True)
+    monkeypatch.setattr(camera, "authorize_camera",
+                        lambda device: order.append(("auth", device, threading.current_thread() is threading.main_thread())))
+    cam = Camera("0", saved=tmp_path / "camera.json", opener=lambda device: order.append("open") or _Frames())
+    cam.close()
+    assert order[0] == ("auth", "0", True) and "open" in order
+
+
+def test_denied_mac_camera_permission_is_a_camera_missing_error(monkeypatch, tmp_path):
+    monkeypatch.setattr(camera, "DARWIN", True)
+
+    def deny(device):
+        raise CameraDenied("Camera access is denied or restricted. Allow Camera in "
+                           "System Settings → Privacy & Security → Camera.")
+
+    monkeypatch.setattr(camera, "authorize_camera", deny)
+    with pytest.raises(CameraMissing, match="Privacy & Security → Camera"):
+        Camera("0", saved=tmp_path / "camera.json", opener=lambda device: _Frames())
+
+
+def test_linux_camera_start_does_not_ask_macos_for_permission(monkeypatch, tmp_path):
+    asked = []
+    monkeypatch.setattr(camera, "DARWIN", False)
+    monkeypatch.setattr(camera, "authorize_camera", lambda device: asked.append(device))
+    cam = Camera("/dev/fake", saved=tmp_path / "camera.json", opener=lambda device: _Frames())
+    cam.close()
+    assert asked == []

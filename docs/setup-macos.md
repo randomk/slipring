@@ -42,7 +42,7 @@ Intel Macs also need Apple's command-line tools, because one graphics library is
 4. Open **System Settings → Privacy & Security** and allow:
    - **Camera** for Terminal (or iTerm, or whichever app you start Slipring from)
    - **Microphone** for the same app
-   - the **OBS** camera extension, if macOS asks you to approve it
+5. Allow the **OBS** camera extension. On recent macOS (Sequoia, Tahoe) the toggle is in **System Settings → General → Login Items & Extensions → Camera Extensions**. On older macOS it is under **Privacy & Security**.
 
 Use Google Meet in **Chrome**. Safari often hides virtual cameras.
 
@@ -96,8 +96,8 @@ A simple Shortcuts recipe: create a shortcut that runs a shell script with one o
 
 ## If something goes wrong
 
-- **Camera permission:** System Settings → Privacy & Security → Camera. Restart Terminal after allowing it.
-- **OBS Virtual Camera missing:** open OBS, start and stop the virtual camera once, approve the extension, then reload Meet.
+- **Camera permission:** System Settings → Privacy & Security → Camera. Restart Terminal after allowing it. Start Slipring from Terminal so macOS can show the prompt.
+- **OBS Virtual Camera missing:** open OBS, start and stop the virtual camera once, approve the extension, then reload Meet. On Sequoia and Tahoe the extension toggle is in **System Settings → General → Login Items & Extensions → Camera Extensions**. On older macOS look under **Privacy & Security**.
 - **BlackHole missing:** restart after `brew install blackhole-2ch`, then look for **BlackHole 2ch** in Audio MIDI Setup.
 - **The call cannot hear you after quitting:** on a Mac the virtual mic stops with Slipring. Choose the MacBook microphone in Meet, or run `slipring run` again.
 - **720p camera:** Slipring scales the picture to 1080p. The effect still runs at 1080p.
