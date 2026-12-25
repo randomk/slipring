@@ -10,6 +10,7 @@ from slipring.blink import Blink
 from slipring.engine import Engine
 from slipring.gesture import Event
 from slipring.hands import HandWatcher
+from slipring.imagine import NoRoom
 
 MAGENTA = (255, 0, 255)
 EMPTY = np.full((1080, 1920, 3), (90, 110, 100), np.uint8)
@@ -102,10 +103,10 @@ def blink():
 
 class Rig:
     """Drives the engine one frame at a time, with outline tracking in step."""
-    def __init__(self, blink):
+    def __init__(self, blink, imagine=None):
         self.camera, self.matte, self.player, self.clock, self.said = Camera(), Matte(), Player(), Clock(), []
         self.engine = Engine(self.camera, self.matte, Watcher, blink, self.player, None, self.clock,
-                             mic=Mic(), say=self.said.append)
+                             mic=Mic(), say=self.said.append, imagine=imagine)
         self.sent = []
 
     def run(self, n, each=None):
@@ -424,7 +425,7 @@ def test_start_explains_why_there_is_no_photo_yet(blink):
 def test_a_gesture_before_the_photo_says_what_is_missing(blink):
     rig = Rig(blink)
     rig.engine.on_gesture(Event.FIRE)
-    assert "sit still" in rig.said[-1].lower()
+    assert "stay a little longer" in rig.said[-1].lower()
     rig.run(40)
     rig.engine.on_gesture(Event.HOLD_START), rig.engine.on_gesture(Event.FIRE)
     assert "step out" in rig.said[-1].lower() and rig.said[-1] in rig.engine.status()["warnings"]
@@ -473,3 +474,53 @@ def test_a_hold_cut_off_by_the_camera_does_not_hide_the_mic(rig):
     rig.engine.on_gesture(Event.HOLD_START)
     rig.camera.ok = False
     assert rig.engine.status()["holding"] is False
+
+
+def drawn(rig, seconds=5):
+    """Run until the empty room is made, or given up."""
+    end = time.monotonic() + seconds
+    while rig.engine._making and time.monotonic() < end:
+        rig.run(1)
+        time.sleep(0.002)
+
+
+def test_with_ai_nobody_has_to_leave(blink):
+    given = []
+    rig = Rig(blink, imagine=lambda pictures, outlines: given.append((pictures, outlines)) or EMPTY)
+    rig.run(35)
+    assert rig.state == "STARTING" and any("stay in the picture" in w.lower() for w in rig.engine.status()["warnings"])
+    rig.run(40)
+    drawn(rig)
+    assert rig.state == "GONE" and any("to appear" in w.lower() for w in rig.engine.status()["warnings"])
+    assert len(given) == 1 and len(given[0][0]) == len(given[0][1]) == 5
+    assert not any(map(leaked, rig.sent)) and not any(map(leaked, rig.run(30)))  # still seated, never seen
+    assert rig.engine.toggle() and leaked(rig.run(10)[-1])
+
+
+@pytest.mark.parametrize("trouble, says", [(NoRoom("There is not enough credit."), "not enough credit"), (ValueError("boom"), "could not be made")])
+def test_without_the_ai_room_the_user_is_asked_to_step_out(blink, trouble, says):
+    def fails(pictures, outlines):
+        raise trouble
+    rig = Rig(blink, imagine=fails)
+    rig.run(75)
+    drawn(rig)
+    assert says in rig.said[-1] and "step out" in rig.said[-1].lower() and rig.state == "STARTING"
+    rig.camera.frame = EMPTY
+    rig.run(45)
+    assert rig.state == "GONE"
+
+
+def test_a_new_ai_room_while_visible_and_a_failed_one_keeps_the_old(blink):
+    rooms = [EMPTY, np.full_like(EMPTY, 60)]
+    rig = Rig(blink, imagine=lambda pictures, outlines: rooms.pop(0))
+    rig.run(75)
+    drawn(rig)
+    appear(rig)
+    assert rig.engine.retake(patience=30) and rig.engine.retake(patience=30) is False  # one at a time: they cost money
+    rig.run(35)
+    drawn(rig)
+    assert rig.state == "PRESENT" and "new room" in rig.said[-1].lower()
+    assert rig.engine.retake(patience=30)
+    rig.run(35)
+    drawn(rig)                                                     # no rooms left: this one fails
+    assert "keeping the old room" in rig.said[-1].lower() and rig.state == "PRESENT"

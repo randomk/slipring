@@ -28,7 +28,7 @@ def tone(path, seconds=0.5, silence=0.0, level=0.1, rate=44100, channels=2):
 
 def test_created_files_give_the_built_in_sounds(home):
     c = config.load(home)
-    assert c.hold == 0.4 and c.camera == host.default_camera()
+    assert c.hold == 0.4 and c.camera == host.default_camera() and c.room == "photo"  # nothing is sent unless asked for
     assert c.vanish == pytest.approx(sounds.vanish(), abs=0.01)
     assert c.arrive == pytest.approx(sounds.arrive(), abs=0.01)
 
@@ -63,7 +63,7 @@ def test_long_sounds_are_cut_with_a_fade(home):
 
 @pytest.mark.parametrize("text, key", [
     ("hold = 2", "hold"), ('hold = "long"', "hold"), ("hold = true", "hold"), ('indicator_corner = "middle"', "indicator_corner"),
-    ("camera = 3", "camera"), ('vanish_sound = "sounds/nope.mp3"', "vanish_sound"),
+    ("camera = 3", "camera"), ('room = "castle"', "room"), ("room_model = 3", "room_model"), ('vanish_sound = "sounds/nope.mp3"', "vanish_sound"),
     ('arrive_sound = "config.toml"', "arrive_sound"), ("volume = 3", "volume"), ("hold = = 3", "config.toml"),
 ])
 def test_bad_value_names_the_key(home, text, key):

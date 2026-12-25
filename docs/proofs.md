@@ -130,3 +130,16 @@ about 0.4 s after the gesture was first seen. 30 pictures a second (lowest 28.0)
 The 10 minutes of trying to fool the detector (section 3) are private to the first author, so they were not repeated after two
 limits were loosened: the right side of the face (1.05 to 1.25 face widths, the same as the left) and the thumb (0.5 to 0.36
 palms). If it fires by accident, raise `hold`.
+
+## 11. The empty room drawn by AI, 2026-12-25
+From the demo clip, whose real room is known. The person is cut out, 48 pixels wider than the outline, before anything is sent.
+Sitting normally, 73% of what is behind a person never comes into view, and filling it without AI gives a smear.
+
+| Model on OpenRouter | Time | Cost | Result |
+|---|---|---|---|
+| `google/gemini-nano-banana-3`, the default | 17 s | US$ 0.06 | One empty chair where the person was, shelf and window continued |
+| `black-forest-labs/flux-3-1-image`, with a mask | 17 s | US$ 0.045 | Believable, but two chairs |
+
+One picture each, judged by eye. The default goes to an endpoint without data retention; FLUX had none when this was tried.
+Whole engine, seen as close as on a laptop, nobody leaving the picture: the room was ready after 16.5 s, then 4 of 4 gestures.
+A test checks that the picture sent is the same whatever the person looks like. Not done yet: a live run in the user's own room.

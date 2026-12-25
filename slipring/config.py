@@ -12,6 +12,8 @@ from .host import DARWIN, config_home, default_camera
 
 HOME = config_home()
 CORNERS = ("top-left", "top-right", "bottom-left", "bottom-right")
+ROOMS = ("photo", "ai")
+ROOM_MODEL = "google/gemini-nano-banana-3"
 LONGEST = 5  # seconds of a sound file that are used
 _CAMERA_HELP = ("# Camera index from `uv run python tools/list_devices.py`. 0 is usually the built-in FaceTime camera."
                 if DARWIN else
@@ -41,6 +43,12 @@ indicator_monitor = "all"
 camera = "{default_camera()}"
 {_MIC_HELP}
 mic = ""
+
+# Where the picture of the empty room comes from. "photo": you step out for a moment at the start.
+# "ai": you stay seated, and an image model on OpenRouter draws what is behind you, for some US$ 0.06 each time. You are cut out
+# before the picture is sent; the rest of your room is sent. It needs your own key: see the README.
+room = "photo"
+room_model = "{ROOM_MODEL}"
 '''
 
 
@@ -61,6 +69,8 @@ class Config:
     indicator_monitor: str = "all"
     camera: str = default_camera()
     mic: str = ""
+    room: str = "photo"
+    room_model: str = ROOM_MODEL
 
 
 def _sound(key: str, path: Path) -> np.ndarray:
@@ -104,7 +114,8 @@ def load(home: Path = HOME) -> Config:
             given = tomllib.loads(path.read_text())
         except (tomllib.TOMLDecodeError, UnicodeDecodeError) as e:
             raise ConfigError(f"{path} cannot be read: {e}") from None
-    known = ("vanish_sound", "arrive_sound", "hold", "indicator_corner", "indicator_monitor", "camera", "mic")
+    known = ("vanish_sound", "arrive_sound", "hold", "indicator_corner", "indicator_monitor", "camera", "mic",
+             "room", "room_model")
     for key, value in given.items():
         if key not in known:
             raise ConfigError(f"{key}: unknown setting. Known: {', '.join(known)}")
@@ -115,6 +126,8 @@ def load(home: Path = HOME) -> Config:
             raise ConfigError(f"{key}: must be text in quotes, not {value!r}")
     if given.get("indicator_corner", CORNERS[0]) not in CORNERS:
         raise ConfigError(f"indicator_corner: must be one of {', '.join(CORNERS)}")
+    if given.get("room", ROOMS[0]) not in ROOMS:
+        raise ConfigError(f"room: must be one of {', '.join(ROOMS)}")
     effects = {}
     for name, make in (("vanish", sounds.vanish), ("arrive", sounds.arrive)):
         file = given.pop(f"{name}_sound", None)

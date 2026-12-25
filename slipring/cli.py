@@ -32,7 +32,8 @@ def commands(engine) -> dict:
 
     def retake():
         ok = engine.retake(patience=RETAKE_PATIENCE)
-        return {"ok": ok, "message": f"Step out within {RETAKE_PATIENCE} seconds." if ok else "Not now: still starting."}
+        how = "Making a new empty room. Stay in the picture." if engine.draws_room else f"Step out within {RETAKE_PATIENCE} seconds."
+        return {"ok": ok, "message": how if ok else "Not now: still starting."}
 
     def mute():
         muted = not engine.status()["mic_muted"]

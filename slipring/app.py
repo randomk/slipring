@@ -9,8 +9,9 @@ from .blink import H, W, Blink
 from .camera import Camera
 from .config import Config, SetupError, load
 from .engine import Engine
-from .hands import MODELS, HandWatcher
+from .hands import MODELS, HandWatcher, clear_face_in
 from .host import DARWIN, default_output
+from .imagine import Imagine
 from .matte import Matte
 from .output import open_virtual_camera
 
@@ -88,8 +89,9 @@ def assemble(settings: Config | None = None, say=print):
         except OSError as e:
             raise SetupError(str(e)) from e
         undo.append(sink.close)
+        imagine = Imagine(settings.room_model, someone=clear_face_in) if settings.room == "ai" else None
         yield Engine(cam, Matte(), lambda on_event: HandWatcher(on_event, hold=settings.hold), blink, player, sink,
-                     mic=voice, hold=settings.hold, vanish=settings.vanish, arrive=settings.arrive, say=say)
+                     mic=voice, hold=settings.hold, vanish=settings.vanish, arrive=settings.arrive, say=say, imagine=imagine)
     finally:
         for close in undo:  # the camera first: its settings matter most
             try:

@@ -5,6 +5,7 @@ happen on a second thread, gesture tracking on a third.
 """
 import collections
 import logging
+import queue
 import threading
 import time
 
@@ -14,6 +15,7 @@ from . import sounds
 from .audio import MicState
 from .blink import H, W
 from .gesture import Event
+from .imagine import NoRoom
 from .room import PERSON, ChangeWatch, RoomCapture, RoomMatch
 from .state import Kind, Machine, Shot, State
 
@@ -24,6 +26,7 @@ MIC_EVERY = 2.0
 SETTLED = 1.5         # seconds in which the gesture cannot undo the hotkey, or the other way round
 HINT_AFTER, HINT_EVERY = 12.0, 10.0  # seconds of waiting for an empty room before saying what is in the way
 NOTICE = 8.0          # seconds a message stays on the label
+SITTINGS = 5          # pictures of the seated user from which the empty room is made, 0.2 s apart
 SEATED_SHARE, SEATED_FOR = 0.03, 1.0
 CARD = (46, 38, 32)
 log = logging.getLogger(__name__)
@@ -35,8 +38,11 @@ class Clock:
 
 class Engine:
     def __init__(self, camera, matte, watcher, blink, player, sink, clock=Clock(), *, mic=None, hold: float = 0.4,
-                 vanish=None, arrive=None, say=print):
-        """watcher is called with the function that receives gesture events, and returns the running watcher."""
+                 vanish=None, arrive=None, say=print, imagine=None):
+        """watcher is called with the function that receives gesture events, and returns the running watcher.
+
+        imagine makes the empty room from pictures of the seated user and their outlines. Without it the user has to step out.
+        """
         self._camera, self._matte, self._blink, self._player, self._sink = camera, matte, blink, player, sink
         self._clock, self._mic, self._say = clock, mic, say
         self._sounds = {"vanish": sounds.vanish() if vanish is None else vanish,
@@ -49,6 +55,8 @@ class Engine:
         self._pair = (None, None, -1e9)    # a frame, its own outline, and when it was taken
         self._visible, self._seated_since, self._locked = True, None, False
         self._capture, self._give_up, self._hint_at = None, float("inf"), float("inf")
+        self._imagine, self._sittings, self._made = imagine, None, queue.SimpleQueue()
+        self._making = False               # from asking for an empty room until it is there, or is not going to be
         self._matched = self._watched = -1e9
         self._hum = None
         self._sent_t, self._effect_failed = -1e9, False
@@ -61,6 +69,10 @@ class Engine:
         self.delays = collections.deque(maxlen=FPS * 60)  # seconds from camera to output, while visible
         self._watcher = watcher(self.on_gesture)
         self._say("Sit in your normal spot and look at the screen.")
+
+    @property
+    def draws_room(self) -> bool:
+        return self._imagine is not None
 
     # Controls: safe from any thread
 
@@ -82,8 +94,11 @@ class Engine:
 
     def retake(self, patience: float = 0.0) -> bool:
         """Take a new room photo. Refused while someone is visible, unless given seconds to wait for them to leave."""
-        if self._photo is None or not self._matte.healthy or (self._visible and not patience):
+        if self._photo is None or not self._matte.healthy or self._making or (self._visible and not patience):
             return False
+        if self._imagine:
+            self._draw_room()
+            return True
         self._give_up = self._clock.now() + (patience or 5)
         self._hint_at = self._clock.now() + HINT_AFTER
         self._capture = RoomCapture()
@@ -131,7 +146,7 @@ class Engine:
         if self._photo is None:
             if event is Event.FIRE:  # silence would look like a gesture that does not work
                 self._tell("Gesture seen, but there is no photo of the empty room yet. " +
-                           ("Step out of the picture and wait for the beep." if self._locked else "Sit still a little longer."))
+                           ("Step out of the picture and wait for the beep." if self._capture else "Stay a little longer."))
             return
         if self._hum is not None:
             self._player.stop(self._hum)
@@ -234,8 +249,12 @@ class Engine:
         self._pair = (frame, person, t)
         share = float((person > 0.5).mean())
         self._visible = share > PERSON
+        if not self._made.empty():
+            self._take_made(self._made.get())
         if not self._locked:
             self._settle(person, share, t)
+        elif self._sittings is not None:
+            self._sit(frame, person, share, t)
         elif capture := self._capture:  # the output thread may give up on it at any moment
             self._try_photo(capture, frame, person, t)
         if self._match and t - self._matched >= MATCH_EVERY:
@@ -261,25 +280,67 @@ class Engine:
         columns = np.flatnonzero((person[rows[0]:rows[0] + 90] > 0.5).any(0))  # the head
         if self._camera.lock((2 * int(columns.mean()) - 140, top + 60, 280, 300)) is False:
             self._say("This camera's settings cannot be locked, so the room may change brightness a little when you vanish.")
+        self._locked = True
+        if self._imagine:
+            self._draw_room()
+        else:
+            self._wait_for_room("Now step")
+
+    def _wait_for_room(self, start: str):
         self._hint_at = self._clock.now() + HINT_AFTER
-        self._locked, self._capture = True, RoomCapture()
-        self._tell("Now step out of the picture and put the chair back. Wait for the beep.", HINT_AFTER)
+        self._capture = RoomCapture()
+        self._tell(f"{start} out of the picture and put the chair back. Wait for the beep.", HINT_AFTER)
+
+    def _draw_room(self):
+        self._sittings, self._making = [], True
+        self._tell("Making the empty room with AI, about 20 seconds. Stay in the picture.", 60)
+
+    def _sit(self, frame, person, share, t):
+        """Collect the pictures for the empty room, then have it made on a thread of its own."""
+        if share < SEATED_SHARE or (self._sittings and t - self._sittings[-1][2] < 0.2 - 1e-6):
+            return
+        self._sittings.append((frame.copy(), person, t))
+        if len(self._sittings) == SITTINGS:
+            pictures, outlines, _ = zip(*self._sittings)
+            self._sittings = None
+            threading.Thread(target=self._make, args=(list(pictures), list(outlines)), daemon=True).start()
+
+    def _make(self, pictures, outlines):
+        try:
+            self._made.put(self._imagine(pictures, outlines))
+        except NoRoom as e:
+            self._made.put(str(e))
+        except Exception:
+            log.exception("Making the empty room failed")
+            self._made.put("The empty room could not be made.")
+
+    def _take_made(self, made):
+        """The finished room, or the reason why there is none."""
+        self._making = False
+        if not isinstance(made, str):
+            self._take_photo(made, "The empty room is ready.")
+        elif self._photo is None:
+            self._wait_for_room(f"{made} Please step")
+        else:
+            self._tell(f"{made} Keeping the old room.")
 
     def _try_photo(self, capture, frame, person, t):
-        first = self._photo is None
         photo = capture.update(frame, person, t, self._watcher.sees_face(t))
         if photo is None:
             if capture.blocked and self._clock.now() >= self._hint_at:
                 self._hint_at = self._clock.now() + HINT_EVERY
                 self._tell(f"No room photo yet. {capture.blocked}")
             return
-        self._notice_until = -1e9
+        self._take_photo(photo, "Room photo taken.")
+
+    def _take_photo(self, photo, said: str):
+        first = self._photo is None
         self._capture, self._match, self._watch, self._changed = None, RoomMatch(photo), ChangeWatch(), False
         self._matched = -1e9
         self._photo = photo
         self._player.play(self._sounds["ready"], local=True)
         if first:
-            self._tell(f"Room photo taken. You are INVISIBLE and your mic is {'MUTED' if self._mic_state.muted else 'LIVE'}. "
+            self._tell(f"{said} You are INVISIBLE and your mic is {'MUTED' if self._mic_state.muted else 'LIVE'}. "
                        "To appear, hold two fingers together at your forehead.")
         else:
             self._tell("New room photo taken.")

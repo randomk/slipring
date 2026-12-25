@@ -7,7 +7,8 @@ Your chair is empty, but everyone can still hear you. Do it again to come back.
 
 *Recorded live in Google Meet. [Watch the full clip with sound](docs/media/slipring-demo.mp4) (24 seconds, with bright flashes).*
 
-Slipring sits between your webcam and Google Meet as a virtual camera and microphone. Everything runs on your own computer.
+Slipring sits between your webcam and Google Meet as a virtual camera and microphone. Everything runs on your own computer,
+unless you choose to have the [empty room drawn by AI](#the-empty-room-without-leaving-your-chair).
 
 - **Gesture or hotkey** to vanish and appear
 - **Your outline, not a box:** a body-shaped flash, tracked live
@@ -73,12 +74,28 @@ Then follow [docs/setup.md](docs/setup.md) for the virtual camera, the `slipring
 
 You start invisible. **Your mic is live the whole time.**
 
+## The empty room without leaving your chair
+Slipring needs a picture of the room without you. Normally you step out for a moment. An image model can draw it instead:
+
+1. Get a key at [openrouter.ai](https://openrouter.ai) and give it a small credit limit. Each start costs about US$ 0.06.
+2. On a Mac, save it in the keychain. It is not shown while you paste it:
+
+       security add-generic-password -U -a "$USER" -s slipring-openrouter -w
+
+   On Linux, set `OPENROUTER_API_KEY`.
+3. In `~/.config/slipring/config.toml`, set `room = "ai"`. Then start Slipring and stay seated for about 20 seconds.
+
+**What is sent:** one picture of your room, with you cut out of it before it leaves the computer. Nothing is sent after that, and
+never any sound. With the default model it goes to a provider that does not keep it.
+**What you get:** your real room, except for the part that was behind you. That part is invented: believable, but not what is there.
+If it does not work, you are asked to step out as usual. `slipring retake` draws a new one, and costs the same again.
+
 ## Controls
 | | |
 |---|---|
 | Tips of index and middle finger together at the forehead or temple, the others folded, held 0.4 s. Either hand | Vanish or appear |
 | `slipring toggle` | The same, even if the gesture is not seen |
-| `slipring retake` | New room photo; 30 seconds to step out |
+| `slipring retake` | New room photo; 30 seconds to step out, or none with `room = "ai"` |
 | `slipring mute` | Mute or unmute your voice; the effects are still heard. On Linux this still works after Slipring has stopped |
 | `slipring status` | What is happening now |
 | `slipring quit`, Ctrl+C | Stop, and put the camera's settings back |
@@ -101,7 +118,7 @@ On a Mac, bind those commands in Shortcuts or Karabiner. See [docs/setup-macos.m
 - **Mac camera permission:** allow Camera for Terminal, then start Slipring again.
 
 ## Settings
-`~/.config/slipring/config.toml`: sounds, hold time, where the label sits, camera and mic. The mic is your default one unless you
+`~/.config/slipring/config.toml`: sounds, hold time, where the label sits, camera, mic and where the empty room comes from. The mic is your default one unless you
 name another. Any audio file you have the rights to can be a sound. Test a new one in a real call first
 (`uv run python tools/ping_test.py pings`): Meet's noise cancellation removes sounds that are unlike speech.
 

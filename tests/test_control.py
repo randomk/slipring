@@ -18,6 +18,8 @@ from slipring.indicator import describe, stopped
 
 
 class Engine:
+    draws_room = False
+
     def __init__(self):
         self.log, self.state, self.muted, self.accept = [], "GONE", False, True
         self.stopped = threading.Event()
@@ -84,6 +86,11 @@ def test_mute_changes_voice_only(engine, path):
 def test_retake_gives_time_to_step_out(engine, path):
     send("retake", path)
     assert engine.log == [("retake", 30)]
+
+
+def test_retake_with_ai_does_not_send_anyone_out(engine, path):
+    engine.draws_room = True
+    assert "Stay in the picture" in send("retake", path)["message"]
 
 
 def test_unknown_command_and_rubbish_do_not_stop_the_server(engine, path):
