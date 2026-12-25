@@ -123,6 +123,10 @@ Causes, each with its own test:
 Whole engine in real time, sending to the OBS Virtual Camera: 7 of 7, 30.0 pictures a second, 0% late, delay p95 23 ms.
 Processor use fell from 472% to 229% of one core; waiting threads had kept three cores busy.
 
-Not done yet: a live run with the Mac's own camera and microphone in a Meet call. The 10 minutes of trying to fool the detector
-(section 3) are private to the first author, so they were not repeated after two limits were loosened: the right side of the face
-(1.05 to 1.25 face widths, the same as the left) and the thumb (0.5 to 0.36 palms). If it fires by accident, raise `hold`.
+Live on the same day, with the Mac's own camera and microphone, partly in a Google Meet call: 13 gestures seen, 13 teleports, each
+about 0.4 s after the gesture was first seen. 30 pictures a second (lowest 28.0), 250% of one core, no thermal warning. The user:
+"it worked". Not known: gestures that were never seen, and whether the others in a call hear the sounds.
+
+The 10 minutes of trying to fool the detector (section 3) are private to the first author, so they were not repeated after two
+limits were loosened: the right side of the face (1.05 to 1.25 face widths, the same as the left) and the thumb (0.5 to 0.36
+palms). If it fires by accident, raise `hold`.
