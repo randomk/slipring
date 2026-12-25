@@ -72,10 +72,13 @@ class Watcher:
     healthy = True
 
     def __init__(self, on_event):
-        self.on_event, self.seen = on_event, 0
+        self.on_event, self.seen, self.face = on_event, 0, True
 
     def submit(self, frame, t):
         self.seen += 1
+
+    def sees_face(self, t):
+        return self.face
 
     def close(self):
         pass
@@ -366,6 +369,8 @@ def test_failed_hand_tracking_warns(rig):
 def test_slow_hand_tracking_does_not_slow_output():
     """The real loop and threads, with a hand tracker that takes a third of a second."""
     class Slow:
+        face_t = 0.0
+
         def pose(self, frame, t):
             time.sleep(0.33)
             return False
@@ -412,3 +417,13 @@ def test_start_explains_why_there_is_no_photo_yet(blink):
     rig.camera.frame = EMPTY
     rig.run(45)
     assert rig.state == "GONE" and not any("someone" in w for w in rig.engine.status()["warnings"])
+
+
+def test_a_chair_shaped_like_a_person_does_not_stop_the_start(blink):
+    rig = Rig(blink)
+    rig.run(40)
+    rig.engine._watcher.face = False   # the user has left; the outline still takes the chair for someone
+    rig.run(4 * 30)
+    assert rig.state == "STARTING"
+    rig.run(2 * 30)
+    assert rig.state == "GONE"

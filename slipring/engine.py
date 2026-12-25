@@ -261,7 +261,7 @@ class Engine:
 
     def _try_photo(self, capture, frame, person, t):
         first = self._photo is None
-        photo = capture.update(frame, person, t)
+        photo = capture.update(frame, person, t, self._watcher.sees_face(t))
         if photo is None:
             if capture.blocked and self._clock.now() >= self._hint_at:
                 self._hint_at = self._clock.now() + HINT_EVERY

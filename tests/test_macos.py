@@ -1,4 +1,5 @@
-"""macOS backends, exercised with fakes so they can run on Linux too."""
+"""macOS backends, exercised with fakes so they can run on Linux too. The last one needs a real Mac."""
+import sys
 import threading
 
 import numpy as np
@@ -186,3 +187,27 @@ def test_linux_camera_start_does_not_ask_macos_for_permission(monkeypatch, tmp_p
     cam = Camera("/dev/fake", saved=tmp_path / "camera.json", opener=lambda device: _Frames())
     cam.close()
     assert asked == []
+
+
+on_a_mac = pytest.mark.skipif(sys.platform != "darwin", reason="needs a Mac")
+
+
+@on_a_mac
+def test_the_outline_is_the_same_as_on_the_processor(capfd):
+    """CoreML's default format lost heads and raised arms."""
+    import ctypes
+
+    import cv2
+    import onnxruntime as ort
+    from slipring.matte import MODEL, Matte
+    video = cv2.VideoCapture("docs/media/slipring-demo.mp4")
+    video.set(cv2.CAP_PROP_POS_FRAMES, 380)
+    picture = cv2.resize(video.read()[1][8:495, 208:1074], (1920, 1080))
+    ours, exact = Matte(), Matte()
+    exact._net = ort.InferenceSession(str(MODEL), providers=["CPUExecutionProvider"])
+    for _ in range(3):
+        a, b = ours.update(picture), exact.update(picture)
+    assert (b > 0.5).mean() > 0.2 and abs(a - b).mean() < 0.005
+    print("still here", flush=True)
+    ctypes.CDLL(None).fflush(None)  # what CoreML prints would otherwise only come out at the very end
+    assert capfd.readouterr().out == "still here\n"  # none of CoreML's pages about sizes, and nothing of ours lost

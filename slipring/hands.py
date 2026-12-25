@@ -18,6 +18,7 @@ MODELS = Path(__file__).resolve().parent.parent / "models"
 CROP = 3.0          # half-width of the hand crop, in face widths; tighter crops lose the hand when the head turns
 CROP_SIZE = 512     # and its size in pixels
 FACE_MEMORY = 2.0   # seconds to keep the last face while a hand hides it
+CLEAR_FACE = 0.7    # score of a real face; lamps and boxes on a shelf reach 0.65
 BRIGHT = 110        # of 255; the hand model loses hands in pictures darker than this
 log = logging.getLogger(__name__)
 
@@ -46,6 +47,7 @@ class HandTracker:
             base_options=options("face.tflite"), running_mode=vision.RunningMode.IMAGE, min_detection_confidence=0.4))
         self._face, self._face_t, self._ms, self._third = None, 0.0, -1, 0
         self._mirror, self._posed_t = False, -1e9
+        self.face_t = -1e9  # when a clear face was last in the picture
 
     def _find_face(self, frame, t):
         """Look around the face being followed, and in a different third of the picture each time for a clearer one."""
@@ -62,6 +64,8 @@ class HandTracker:
             for d in self._faces.detect(_image(square)).detections:
                 b = d.bounding_box
                 found.append(Box(b.origin_x * k + left, b.origin_y * k, b.width * k, b.height * k, d.categories[0].score))
+        if any(f.score >= CLEAR_FACE for f in found):
+            self.face_t = t
         face, old = pick_face(found, self._face, t - self._face_t), self._face
         if face:
             if old and np.linalg.norm(face.centre - old.centre) < old.w:
@@ -114,6 +118,10 @@ class HandWatcher:
         with self._wake:
             self._newest = (frame, t)
             self._wake.notify()
+
+    def sees_face(self, t: float) -> bool:
+        """Is anyone looking at the camera, as far as is known? Yes if tracking has failed: then nothing is known."""
+        return not self.healthy or t - self._tracker.face_t < 1
 
     def _run(self):
         while True:

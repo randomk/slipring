@@ -153,3 +153,19 @@ def test_nothing_blocks_an_empty_still_room():
     capture = RoomCapture()
     feed(capture, NOBODY, 0.5)
     assert capture.blocked == ""
+
+
+@pytest.mark.parametrize("face, seconds, taken", [(False, 4.8, None), (False, 6, 5.0), (True, 12, None)])
+def test_a_chair_shaped_like_a_person_only_delays_the_photo(face, seconds, taken):
+    chair, capture = person(400, 600), RoomCapture()
+    at = next((i / 10 for i in range(round(seconds * 10)) if capture.update(FRAMES[i % 3], chair, i / 10, face) is not None), None)
+    assert at == (taken if taken is None else pytest.approx(taken, abs=0.11))
+
+
+def test_someone_who_turned_away_is_not_furniture():
+    def swaying(i):
+        f = FRAMES[i % 3].copy()
+        f[200:, 800 + 12 * (i % 4):1200 + 12 * (i % 4)] = 20
+        return f
+    capture = RoomCapture()
+    assert not any(capture.update(swaying(i), person(400, 600), i / 10, False) is not None for i in range(120))

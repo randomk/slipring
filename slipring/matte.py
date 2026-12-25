@@ -1,6 +1,9 @@
 """Finds the person's outline with Robust Video Matting on the GPU."""
+import ctypes
 import logging
+import os
 import sys
+from contextlib import contextmanager
 from pathlib import Path
 
 import cv2
@@ -12,20 +15,48 @@ SIZE = (960, 540)
 log = logging.getLogger(__name__)
 
 
-def _providers() -> list[str]:
+def _providers() -> list:
     """CUDA on Linux, CoreML on a Mac, CPU everywhere as the fallback."""
     if sys.platform == "darwin":
-        available = set(ort.get_available_providers())
-        return [name for name in ("CoreMLExecutionProvider", "CPUExecutionProvider") if name in available] or ["CPUExecutionProvider"]
+        # CoreML's default format draws this model wrongly: heads and raised arms go missing. This one matches the CPU exactly.
+        # Its GPU and Neural Engine cannot take the model's flexible sizes, and only slow it down by trying.
+        coreml = ("CoreMLExecutionProvider", {"ModelFormat": "MLProgram", "MLComputeUnits": "CPUOnly"})
+        return [coreml, "CPUExecutionProvider"] if coreml[0] in ort.get_available_providers() else ["CPUExecutionProvider"]
     return ["CUDAExecutionProvider", "CPUExecutionProvider"]
+
+
+def _options() -> ort.SessionOptions:
+    options = ort.SessionOptions()
+    if sys.platform == "darwin":
+        options.add_session_config_entry("session.intra_op.allow_spinning", "0")  # waiting threads kept three cores busy
+        options.log_severity_level = 3
+    return options
+
+
+@contextmanager
+def _without_chatter():
+    """CoreML prints pages about the flexible sizes to the terminal, and then runs the model correctly."""
+    if sys.platform != "darwin":
+        yield
+        return
+    flush, terminal, nowhere = ctypes.CDLL(None).fflush, os.dup(1), os.open(os.devnull, os.O_WRONLY)
+    flush(None)
+    os.dup2(nowhere, 1)
+    try:
+        yield
+    finally:
+        flush(None)  # or it would still come out when Slipring ends
+        os.dup2(terminal, 1)
+        os.close(terminal), os.close(nowhere)
 
 
 class Matte:
     def __init__(self, model: Path = MODEL):
         if sys.platform != "darwin" and hasattr(ort, "preload_dlls"):
             ort.preload_dlls()
-        self._net = ort.InferenceSession(str(model), providers=_providers())
-        self.on_gpu = self._net.get_providers()[0] != "CPUExecutionProvider"
+        with _without_chatter():
+            self._net = ort.InferenceSession(str(model), _options(), providers=_providers())
+        self.on_gpu = self._net.get_providers()[0] == "CUDAExecutionProvider"
         self.healthy = True
         self.reset()
 

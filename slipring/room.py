@@ -3,6 +3,7 @@ import cv2
 import numpy as np
 
 STILL = 1.0           # seconds the room must be empty and unmoving
+LIFELESS = 5.0        # the same if something in it is shaped like a person: people move and have faces, chairs do not
 PERSON = 0.001        # share of the outline that may be set before someone counts as visible
 MOVED = 9             # brightness change, of 255, that counts as movement in a tile
 RESTLESS = 10         # moving tiles, of 1296, to put up with: car lights in a window, a blinking lamp
@@ -43,34 +44,54 @@ def _where(spots: np.ndarray) -> str:
     return " ".join(filter(None, (row, column))) or "middle"
 
 
+class _Stillness:
+    """Collects pictures for as long as nothing moves, until there is enough for a photo."""
+    def __init__(self, seconds: float):
+        self.seconds, self.since, self._first, self._kept = seconds, None, None, []
+
+    def moving(self, tiles):
+        """Which tiles differ from the first picture."""
+        return np.zeros(tiles.shape[:2], bool) if self._first is None else abs(tiles - self._first).max(2) > MOVED
+
+    def update(self, good: bool, frame, tiles, t: float) -> np.ndarray | None:
+        if not good or self._first is None or self.moving(tiles).sum() > RESTLESS:
+            self.since, self._first, self._kept = (t if good else None), (tiles if good else None), []
+            return None
+        if t - self.since >= len(self._kept) * self.seconds / 5:
+            self._kept.append(frame.copy())
+        if t - self.since < self.seconds - 1e-6 or len(self._kept) < 5:
+            return None
+        return _median5(self._kept[:5])
+
+
 class RoomCapture:
     def __init__(self):
         self.blocked = ""  # what the last picture had against it, for the user
-        self._since, self._first, self._kept = None, None, []
+        self._empty, self._lifeless = _Stillness(STILL), _Stillness(LIFELESS)
 
-    def update(self, frame: np.ndarray, matte: np.ndarray, t: float) -> np.ndarray | None:
-        """Feed every frame. Returns the photo once the room has been empty and still for a second."""
+    def update(self, frame: np.ndarray, matte: np.ndarray, t: float, face: bool = True) -> np.ndarray | None:
+        """Feed every frame. Returns the photo once the room has been empty and still for a second.
+
+        A chair with a jacket on it can look like a person to the outline, and would block the photo for ever. So a room
+        without a face in it will do too, if nothing at all moves for longer than a person can manage.
+        """
         tiles = cv2.resize(frame, (48, 27), interpolation=cv2.INTER_AREA).astype(np.int16)
         someone = matte > 0.5
         empty = someone.mean() <= PERSON
-        moving = abs(tiles - self._first).max(2) > MOVED if self._first is not None else np.zeros((27, 48), bool)
+        moving = self._empty.moving(tiles)
         if not empty:
             self.blocked = f"I still see someone, or something shaped like a person, at the {_where(someone)} of the picture."
         elif moving.mean() > 0.5:
             self.blocked = "The whole picture keeps changing: the camera is moving, or the light is."
         elif moving.sum() > RESTLESS:
             self.blocked = f"Something keeps moving at the {_where(moving)} of the picture."
-        elif self._since is not None and t - self._since >= STILL / 2:
+        elif self._empty.since is not None and t - self._empty.since >= STILL / 2:
             self.blocked = ""
-        if not empty or self._first is None or moving.sum() > RESTLESS:
-            self._since, self._first, self._kept = (t if empty else None), (tiles if empty else None), []
-            return None
-        if t - self._since >= len(self._kept) * STILL / 5:
-            self._kept.append(frame.copy())
-        if t - self._since < STILL - 1e-6 or len(self._kept) < 5:
-            return None
-        photo = _median5(self._kept[:5])
-        self.__init__()
+        photo = self._empty.update(empty, frame, tiles, t)
+        if photo is None:
+            photo = self._lifeless.update(not face, frame, tiles, t)
+        if photo is not None:
+            self.__init__()
         return photo
 
 

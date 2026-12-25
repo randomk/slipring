@@ -65,6 +65,8 @@ def test_the_gesture_in_real_footage(gesture, seen_as):
 
 
 class SlowTracker:
+    face_t = -1e9
+
     def __init__(self):
         self.seen = []
 
@@ -126,3 +128,14 @@ def test_a_dark_picture_is_lifted_for_tracking():
     assert abs(neutral(np.full((64, 64, 3), 40, np.uint8)).mean() - BRIGHT) < 5
     bright = np.full((64, 64, 3), 180, np.uint8)
     assert abs(neutral(bright).astype(int) - bright).max() <= 1
+
+
+def test_knows_whether_someone_faces_the_camera():
+    tracker = SlowTracker()
+    w = HandWatcher(lambda e: None, tracker=tracker)
+    assert not w.sees_face(10.0)
+    tracker.face_t = 9.5
+    assert w.sees_face(10.0)
+    tracker.face_t, w.healthy = -1e9, False
+    assert w.sees_face(10.0)  # nothing is known, so it may not be claimed that nobody is there
+    w.close()
