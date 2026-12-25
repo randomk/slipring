@@ -32,7 +32,7 @@ def describe(status: dict) -> tuple[str, list[str]]:
     return text, muted + status["warnings"]
 
 
-def main(corner: str, monitor: str):
+def main_gtk(corner: str, monitor: str):
     from ctypes import CDLL
     CDLL("libgtk4-layer-shell.so.0")  # must be loaded before GTK opens the display
     import cairo
@@ -96,6 +96,69 @@ def main(corner: str, monitor: str):
 
     threading.Thread(target=listen, daemon=True).start()
     loop.run()
+
+
+def main_tk(corner: str, monitor: str):
+    """Always-on-top label for macOS. Tk is in the uv Python, so no extra desktop packages are needed."""
+    import tkinter as tk
+
+    root = tk.Tk()
+    root.withdraw()
+    root.overrideredirect(True)
+    root.attributes("-topmost", True)
+    try:
+        root.attributes("-alpha", 0.94)
+    except tk.TclError:
+        pass
+    box = tk.Frame(root, bg="#141018", highlightbackground="#ff8c80", highlightthickness=2, padx=16, pady=10)
+    box.pack()
+    state = tk.Label(box, bg="#141018", fg="#ffb3a8", font=("Helvetica", 17, "bold"))
+    below = tk.Label(box, bg="#141018", fg="#ffd479", font=("Helvetica", 13), justify="left")
+    state.pack(), below.pack()
+    shown = [None]
+
+    def place():
+        root.update_idletasks()
+        width, height = root.winfo_reqwidth(), root.winfo_reqheight()
+        screen_w, screen_h = root.winfo_screenwidth(), root.winfo_screenheight()
+        x = 16 if "left" in corner else screen_w - width - 16
+        y = 16 if "top" in corner else screen_h - height - 16
+        root.geometry(f"+{x}+{y}")
+
+    def show(text, lines):
+        if (text, lines) == shown[0]:
+            return
+        shown[0] = (text, lines)
+        state.config(text=text, fg="#cfcad6" if text.endswith("MUTED") else "#ffb3a8")
+        below.config(text="\n".join(lines))
+        if text or lines:
+            root.deiconify()
+            place()
+        else:
+            root.withdraw()
+
+    def listen():
+        status = {"mic_muted": False}
+        for line in sys.stdin:
+            status = json.loads(line)
+            if status.get("quit"):
+                root.after(0, root.destroy)
+                return
+            text, extra = describe(status)
+            root.after(0, lambda t=text, e=extra: show(t, e))
+        text = stopped(status)
+        extra = ["Choose your real camera and mic in the call, or start Slipring again."]
+        root.after(0, lambda: show(text, extra))
+        root.after(20000, root.destroy)
+
+    threading.Thread(target=listen, daemon=True).start()
+    root.mainloop()
+
+
+def main(corner: str, monitor: str):
+    if sys.platform == "darwin":
+        return main_tk(corner, monitor)
+    return main_gtk(corner, monitor)
 
 
 if __name__ == "__main__":

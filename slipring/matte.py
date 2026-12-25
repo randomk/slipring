@@ -1,5 +1,6 @@
 """Finds the person's outline with Robust Video Matting on the GPU."""
 import logging
+import sys
 from pathlib import Path
 
 import cv2
@@ -11,11 +12,20 @@ SIZE = (960, 540)
 log = logging.getLogger(__name__)
 
 
+def _providers() -> list[str]:
+    """CUDA on Linux, CoreML on a Mac, CPU everywhere as the fallback."""
+    if sys.platform == "darwin":
+        available = set(ort.get_available_providers())
+        return [name for name in ("CoreMLExecutionProvider", "CPUExecutionProvider") if name in available] or ["CPUExecutionProvider"]
+    return ["CUDAExecutionProvider", "CPUExecutionProvider"]
+
+
 class Matte:
     def __init__(self, model: Path = MODEL):
-        ort.preload_dlls()
-        self._net = ort.InferenceSession(str(model), providers=["CUDAExecutionProvider", "CPUExecutionProvider"])
-        self.on_gpu = self._net.get_providers()[0] == "CUDAExecutionProvider"
+        if sys.platform != "darwin" and hasattr(ort, "preload_dlls"):
+            ort.preload_dlls()
+        self._net = ort.InferenceSession(str(model), providers=_providers())
+        self.on_gpu = self._net.get_providers()[0] != "CPUExecutionProvider"
         self.healthy = True
         self.reset()
 

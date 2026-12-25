@@ -20,11 +20,13 @@ def card(n: int, t: float) -> np.ndarray:
 
 
 if __name__ == "__main__":
-    from slipring.output import VirtualCamera
+    from slipring.host import default_output
+    from slipring.output import open_virtual_camera
 
     seconds = float(sys.argv[1]) if len(sys.argv) > 1 else 120
-    cam, start = VirtualCamera("/dev/video43"), time.monotonic()
-    print(f"Sending to /dev/video43 for {seconds:.0f}s. Ctrl+C to stop.", flush=True)
+    target = default_output()
+    cam, start = open_virtual_camera(target), time.monotonic()
+    print(f"Sending to {target} for {seconds:.0f}s. Ctrl+C to stop.", flush=True)
     try:
         for n in range(int(seconds * FPS)):
             cam.send(card(n, time.time()))

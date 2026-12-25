@@ -1,5 +1,4 @@
 """Settings and sound files in ~/.config/slipring.   python -m slipring.config creates them."""
-import os
 import subprocess
 import tomllib
 import wave
@@ -9,10 +8,20 @@ from pathlib import Path
 import numpy as np
 
 from . import sounds
+from .host import DARWIN, config_home, default_camera
 
-HOME = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "slipring"
+HOME = config_home()
 CORNERS = ("top-left", "top-right", "bottom-left", "bottom-right")
 LONGEST = 5  # seconds of a sound file that are used
+_CAMERA_HELP = ("# Camera index from `uv run python tools/list_devices.py`. 0 is usually the built-in FaceTime camera."
+                if DARWIN else
+                "# Camera device path.")
+_MIC_HELP = ("# Your microphone: a name from `uv run python tools/list_devices.py`. Empty means the computer's default one."
+             if DARWIN else
+             "# Your microphone: a name from `pactl list short sources`. Empty means the computer's default one.")
+_MONITOR_HELP = ('# Which screen shows it: "all" uses the main display on a Mac'
+                 if DARWIN else
+                 '# Which screen shows it: "all", or one name from `hyprctl monitors`, such as the one you never share')
 DEFAULT = f'''# Slipring settings. Restart Slipring after a change.
 
 # Sounds: mp3, wav, ogg, flac or m4a. Replace the files, or point to others here.
@@ -25,11 +34,12 @@ hold = 0.4
 
 # Where the INVISIBLE label sits: {", ".join(CORNERS)}
 indicator_corner = "top-right"
-# Which screen shows it: "all", or one name from `hyprctl monitors`, such as the one you never share
+{_MONITOR_HELP}
 indicator_monitor = "all"
 
-camera = "/dev/video0"
-# Your microphone: a name from `pactl list short sources`. Empty means the computer's default one.
+{_CAMERA_HELP}
+camera = "{default_camera()}"
+{_MIC_HELP}
 mic = ""
 '''
 
@@ -49,7 +59,7 @@ class Config:
     hold: float = 0.4
     indicator_corner: str = "top-right"
     indicator_monitor: str = "all"
-    camera: str = "/dev/video0"
+    camera: str = default_camera()
     mic: str = ""
 
 

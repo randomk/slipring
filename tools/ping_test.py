@@ -34,15 +34,31 @@ elif action == "selfcheck":  # voice muted throughout; the capture is deleted on
     captured = tempfile.TemporaryFile()  # a pipe would fill up and stall the recording
     try:
         player = Player(targets=(BUS,))
-        rec = subprocess.Popen(["pw-cat", "--record", "--raw", "--format=f32", "--channels=1", f"--rate={RATE}",
-                                "--latency=10ms", f"--target={MIC}", "-"], stdout=captured)
-        time.sleep(1.5)
-        player.play(settings.vanish)
-        time.sleep(1.5)
-        rec.terminate()
-        rec.wait()
-        captured.seek(0)
-        heard = np.frombuffer(captured.read(), np.float32)
+        if sys.platform == "darwin":
+            import sounddevice as sd
+            heard_blocks = []
+
+            def grab(indata, frames, time_info, status):
+                heard_blocks.append(indata[:, 0].copy())
+
+            rec = sd.InputStream(device=MIC, channels=1, samplerate=RATE, dtype="float32", callback=grab)
+            rec.start()
+            time.sleep(1.5)
+            player.play(settings.vanish)
+            time.sleep(1.5)
+            rec.stop()
+            rec.close()
+            heard = np.concatenate(heard_blocks) if heard_blocks else np.zeros(0, np.float32)
+        else:
+            rec = subprocess.Popen(["pw-cat", "--record", "--raw", "--format=f32", "--channels=1", f"--rate={RATE}",
+                                    "--latency=10ms", f"--target={MIC}", "-"], stdout=captured)
+            time.sleep(1.5)
+            player.play(settings.vanish)
+            time.sleep(1.5)
+            rec.terminate()
+            rec.wait()
+            captured.seek(0)
+            heard = np.frombuffer(captured.read(), np.float32)
         player.close()
     finally:
         mic.mute_voice(False)

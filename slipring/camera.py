@@ -10,6 +10,8 @@ from pathlib import Path
 import cv2
 import numpy as np
 
+from .host import DARWIN, camera_hint, default_camera
+
 SAVED = Path.home() / ".local/state/slipring/camera.json"
 AUTO_OFF = {"auto_exposure": 1, "white_balance_automatic": 0, "focus_automatic_continuous": 0}  # exposure 1 is Manual
 # This camera uses whichever of temperature or red/blue was written last. Locking uses red/blue.
@@ -36,7 +38,26 @@ class CameraBusy(RuntimeError):
         self.program, self.pid = program, pid
 
 
+def _device_id(device):
+    """AVFoundation wants a camera index. Linux wants a /dev/video path."""
+    text = str(device)
+    return int(text) if DARWIN and text.isdigit() else device
+
+
+def _fit(frame: np.ndarray) -> np.ndarray:
+    """MacBook cameras sometimes deliver 720p. The rest of Slipring draws 1080p."""
+    if frame.shape[1] == 1920 and frame.shape[0] == 1080:
+        return frame
+    return cv2.resize(frame, (1920, 1080), interpolation=cv2.INTER_LINEAR)
+
+
 def _open(device):
+    if DARWIN:
+        cap = cv2.VideoCapture(_device_id(device), cv2.CAP_AVFOUNDATION)
+        for prop, value in ((cv2.CAP_PROP_FRAME_WIDTH, 1920), (cv2.CAP_PROP_FRAME_HEIGHT, 1080),
+                            (cv2.CAP_PROP_FPS, 30), (cv2.CAP_PROP_BUFFERSIZE, 1)):
+            cap.set(prop, value)
+        return cap
     cap = cv2.VideoCapture(device, cv2.CAP_V4L2)
     for prop, value in ((cv2.CAP_PROP_FOURCC, cv2.VideoWriter_fourcc(*"MJPG")), (cv2.CAP_PROP_FRAME_WIDTH, 1920),
                         (cv2.CAP_PROP_FRAME_HEIGHT, 1080), (cv2.CAP_PROP_FPS, 30), (cv2.CAP_PROP_BUFFERSIZE, 1)):
@@ -46,6 +67,8 @@ def _open(device):
 
 def _holder(device):
     """The (program, pid) using the device, if any. Desktop media services are named only if nothing else has it."""
+    if DARWIN:
+        return None  # AVFoundation cameras are not Unix device files, so fuser cannot name a holder
     pids = [int(p) for p in subprocess.run(["fuser", device], capture_output=True, text=True).stdout.split()]
     found = [(subprocess.run(["ps", "-o", "comm=", "-p", str(p)], capture_output=True, text=True).stdout.strip(), p)
              for p in pids if p != os.getpid()]
@@ -87,7 +110,8 @@ def match_look(target: np.ndarray, measure, apply, tries: int = 12) -> dict[str,
 
 
 class Camera:
-    def __init__(self, device: str = "/dev/video0", saved: Path = SAVED, opener=_open, pace: float = 1.0):
+    def __init__(self, device: str | None = None, saved: Path = SAVED, opener=_open, pace: float = 1.0):
+        device = default_camera() if device is None else device
         self._device, self._saved, self._opener, self._pace = device, saved, opener, pace
         self._newest, self._locked, self._closing = None, None, threading.Event()
         self._settling = threading.Lock()
@@ -103,7 +127,7 @@ class Camera:
             time.sleep(0.02)
         if self._newest is None:
             self._stop()
-            raise CameraMissing(f"No picture from {device}. Is the camera plugged in and awake?")
+            raise CameraMissing(camera_hint(device))
         if saved.exists():  # a previous run was killed while locked. Not before this point: the camera may be another's
             self.restore()
 
@@ -118,6 +142,8 @@ class Camera:
                 got, frame = self._cap.read()
                 if not got:
                     break
+                if DARWIN:
+                    frame = _fit(frame)
                 if not working and not first and self._locked:  # replugged cameras forget their settings
                     self._apply(self._locked)
                 working, first = True, False
@@ -198,7 +224,7 @@ class Camera:
         with self._settling:
             try:
                 self._read()
-            except (subprocess.CalledProcessError, OSError) as e:
+            except (subprocess.CalledProcessError, OSError, FileNotFoundError) as e:
                 log.warning("Not locking the camera: %s", (getattr(e, "stderr", None) or str(e)).strip())
                 return False
             self._lock(face)

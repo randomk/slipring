@@ -1,5 +1,7 @@
 # System setup
 
+Linux only. For a MacBook, follow [setup-macos.md](setup-macos.md).
+
 ## Virtual camera
 Close any program using a camera, then, from this folder:
 
