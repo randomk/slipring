@@ -12,11 +12,13 @@ import numpy as np
 from mediapipe.tasks import python as tasks
 from mediapipe.tasks.python import vision
 
-from .gesture import Box, HoldDetector, is_pose, pick_face
+from .gesture import DROPOUT, Box, HoldDetector, is_pose, pick_face
 
 MODELS = Path(__file__).resolve().parent.parent / "models"
-CROP = 2.2          # half-width of the hand crop, in face widths; tighter crops lose the hand when the head turns
+CROP = 3.0          # half-width of the hand crop, in face widths; tighter crops lose the hand when the head turns
+CROP_SIZE = 512     # and its size in pixels
 FACE_MEMORY = 2.0   # seconds to keep the last face while a hand hides it
+BRIGHT = 110        # of 255; the hand model loses hands in pictures darker than this
 log = logging.getLogger(__name__)
 
 
@@ -25,58 +27,80 @@ def _image(bgr):
 
 
 def neutral(bgr: np.ndarray) -> np.ndarray:
-    """Cancel coloured light. The hand model barely sees skin that looks teal. Tracking only, never shown."""
+    """Cancel coloured light and lift a dark picture. The models barely see skin that looks teal, or a hand in the dark.
+    Tracking only, never shown."""
     middle = np.median(bgr[::4, ::4].reshape(-1, 3), axis=0) + 1
-    table = np.clip(np.arange(256)[:, None] * middle.mean() / middle, 0, 255).astype(np.uint8)
+    level = np.clip(BRIGHT, middle.mean(), 4 * middle.mean())
+    table = np.clip(np.arange(256)[:, None] * level / middle, 0, 255).astype(np.uint8)
     return cv2.LUT(bgr, table.reshape(256, 1, 3))
 
 
 class HandTracker:
     def __init__(self, models: Path = MODELS):
         options = lambda name: tasks.BaseOptions(model_asset_path=str(models / name))
-        self._hands = vision.HandLandmarker.create_from_options(vision.HandLandmarkerOptions(
+        hands = lambda: vision.HandLandmarker.create_from_options(vision.HandLandmarkerOptions(
             base_options=options("hand.task"), running_mode=vision.RunningMode.VIDEO, num_hands=2,
             min_hand_detection_confidence=0.2, min_hand_presence_confidence=0.2, min_tracking_confidence=0.2))
+        self._hands = hands(), hands()  # the second one sees the mirror image: often only one of them finds the hand
         self._faces = vision.FaceDetector.create_from_options(vision.FaceDetectorOptions(
             base_options=options("face.tflite"), running_mode=vision.RunningMode.IMAGE, min_detection_confidence=0.4))
-        self._face, self._face_t, self._ms = None, 0.0, -1
+        self._face, self._face_t, self._ms, self._third = None, 0.0, -1, 0
+        self._mirror, self._posed_t = False, -1e9
 
     def _find_face(self, frame, t):
+        """Look around the face being followed, and in a different third of the picture each time for a clearer one."""
         h, w = frame.shape[:2]
-        left = (w - h) // 2
-        square = cv2.resize(frame[:, left:left + h], (540, 540))
-        k = h / 540
-        found = [Box(b.origin_x * k + left, b.origin_y * k, b.width * k, b.height * k)
-                 for b in (d.bounding_box for d in self._faces.detect(_image(square)).detections)]
         if self._face and t - self._face_t > FACE_MEMORY:
             self._face = None
-        face = pick_face(found, self._face)
+        self._third = (self._third + 1) % 3
+        lefts = [(w - h) * self._third // 2]
+        if self._face:
+            lefts.append(int(np.clip(self._face.centre[0] - h / 2, 0, w - h)))
+        found, k = [], h / 540
+        for left in lefts:
+            square = neutral(cv2.resize(frame[:, left:left + h], (540, 540)))
+            for d in self._faces.detect(_image(square)).detections:
+                b = d.bounding_box
+                found.append(Box(b.origin_x * k + left, b.origin_y * k, b.width * k, b.height * k, d.categories[0].score))
+        face, old = pick_face(found, self._face, t - self._face_t), self._face
         if face:
-            old = self._face or face
-            self._face, self._face_t = Box(*(0.7 * a + 0.3 * b for a, b in zip(old, face))), t
+            if old and np.linalg.norm(face.centre - old.centre) < old.w:
+                face = Box(*(0.5 * a + 0.5 * b for a, b in zip(old, face)))
+            self._face, self._face_t = face, t
         return self._face
+
+    def _find_hands(self, crop, mirror):
+        """The hands in this square picture, as 21x2 points from 0 to 1."""
+        result = self._hands[mirror].detect_for_video(_image(crop[:, ::-1] if mirror else crop), self._ms)
+        return [np.array([[1 - p.x if mirror else p.x, p.y] for p in hand]) for hand in result.hand_landmarks]
 
     def pose(self, frame: np.ndarray, t: float) -> bool:
         face = self._find_face(frame, t)
         if face is None:
             return False
-        r = int(max(face.w, face.h) * CROP)
+        h, w = frame.shape[:2]
+        r = int(min(max(face.w, face.h) * CROP, h))
         cx, cy = face.centre
         x0, y0 = int(cx - r), int(cy - r * 0.75)
-        h, w = frame.shape[:2]
-        crop = np.zeros((2 * r, 2 * r, 3), np.uint8)
         xa, ya, xb, yb = max(x0, 0), max(y0, 0), min(x0 + 2 * r, w), min(y0 + 2 * r, h)
         if xb <= xa or yb <= ya:
             return False
-        crop[ya - y0:yb - y0, xa - x0:xb - x0] = frame[ya:yb, xa:xb]
+        k = CROP_SIZE / (2 * r)
+        seen = neutral(cv2.resize(frame[ya:yb, xa:xb], None, fx=k, fy=k, interpolation=cv2.INTER_AREA))
+        crop = np.zeros((CROP_SIZE, CROP_SIZE, 3), np.uint8)  # black where the crop reaches outside the picture
+        inside = crop[int((ya - y0) * k):, int((xa - x0) * k):][:seen.shape[0], :seen.shape[1]]
+        inside[:] = seen[:inside.shape[0], :inside.shape[1]]
         self._ms = max(self._ms + 1, int(t * 1000))  # MediaPipe needs strictly increasing times
-        result = self._hands.detect_for_video(_image(neutral(cv2.resize(crop, (512, 512), interpolation=cv2.INTER_AREA))), self._ms)
-        return any(is_pose(np.array([[p.x * 2 * r + x0, p.y * 2 * r + y0] for p in hand]), face)
-                   for hand in result.hand_landmarks)
+        for _ in range(2 if t - self._posed_t <= DROPOUT else 1):  # during a hold, one miss is not enough to say no
+            if any(is_pose(hand * 2 * r + (x0, y0), face) for hand in self._find_hands(crop, self._mirror)):
+                self._posed_t = t
+                return True
+            self._mirror = not self._mirror
+        return False
 
     def close(self):
-        self._hands.close()
-        self._faces.close()
+        for part in (*self._hands, self._faces):
+            part.close()
 
 
 class HandWatcher:

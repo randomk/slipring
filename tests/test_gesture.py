@@ -112,3 +112,68 @@ def test_a_gap_without_pictures_restarts_the_hold():
 def test_slow_tracking_still_fires():
     d = HoldDetector()
     assert [d.update(True, t) for t in (0, 0.33, 0.66)] == [Event.HOLD_START, None, Event.FIRE]
+
+
+@pytest.mark.parametrize("x, seen", [(755, True), (1045, True), (740, False), (1060, False)])
+def test_both_sides_of_the_face_count_the_same(x, seen):
+    assert is_pose(hand((x, 320)), FACE) is seen
+
+
+def test_a_hand_seen_from_its_edge_is_still_the_pose():
+    h = hand((850, 320))
+    h[4] = h[8] + (0, 42)  # from there the thumb seems close to the fingers, though it does not touch them
+    assert is_pose(h, FACE)
+
+
+def test_a_tiny_hand_is_imagined():
+    h = hand((850, 320))
+    assert not is_pose(h[8] + (h - h[8]) * 0.3, FACE)
+
+
+ME, LAMP = Box(800, 280, 264, 264, 0.85), Box(420, 180, 190, 190, 0.5)
+
+
+def test_coming_back_wins_over_a_lamp_that_looked_like_a_face():
+    """While the user is out for the room photo, a lamp may be all there is to follow."""
+    assert pick_face([LAMP], previous=None) == LAMP
+    assert pick_face([LAMP, ME], previous=LAMP) == ME
+
+
+def test_a_hidden_face_is_waited_for():
+    colleague = Box(1300, 300, 250, 250, 0.85)
+    assert pick_face([LAMP, colleague], previous=ME) is None
+
+
+def test_a_face_that_moved_while_it_was_hidden_is_found_again():
+    moved = ME._replace(x=ME.x + 300)
+    assert pick_face([LAMP, moved], previous=ME, unseen=0.03) is None  # nobody is that fast
+    assert pick_face([LAMP, moved], previous=ME, unseen=0.3) == moved
+
+
+def test_a_lamp_beside_the_user_is_not_the_user():
+    assert pick_face([LAMP, ME], previous=ME) == ME
+
+
+def pattern(shown, seconds, rate=30):
+    """Repeats e.g. "x.x" for some seconds: x is a picture with the pose."""
+    return [(shown[i % len(shown)] == "x", 1 / rate) for i in range(round(seconds * rate))]
+
+
+def test_a_flickering_detection_still_fires():
+    assert names(run(pattern("xxxx.", 1))) == [Event.HOLD_START, Event.FIRE]
+
+
+def test_a_pose_that_is_mostly_missing_never_fires():
+    assert Event.FIRE not in names(run(pattern("x..", 3)))
+
+
+def test_a_shaky_start_does_not_delay_a_steady_hold():
+    fired = [t for e, t in run([*pattern("x..", 1), (True, 1)]) if e is Event.FIRE]
+    assert fired == [pytest.approx(1.3, abs=0.1)]
+
+
+def test_a_long_meeting_does_not_fill_the_memory():
+    d = HoldDetector()
+    for i in range(30 * 600):
+        d.update(False, i / 30)
+    assert len(d._recent) < 20
