@@ -31,25 +31,19 @@ This fork also runs on a MacBook. Use Meet in Chrome.
 
 ## Install on a MacBook
 
-Full detail, including privacy clicks and a test card, is in [docs/setup-macos.md](docs/setup-macos.md).
-
-    brew install uv git ffmpeg
-    brew install --cask obs
-    brew install blackhole-2ch
-
-Restart the Mac after BlackHole. Then:
-
-1. Open OBS, allow the permissions it asks for, click **Start Virtual Camera**, then **Stop Virtual Camera**, and quit OBS.
-2. In **System Settings → Privacy & Security**, allow **Camera** and **Microphone** for Terminal.
-3. Clone this fork and install:
+The recommended path is the installer. It works on Apple Silicon and Intel, and it is safe to run again.
 
     git clone https://github.com/randomk/slipring && cd slipring
-    uv sync
-    uv run python tools/fetch_models.py
-    uv run python -m slipring.config
-    mkdir -p ~/.local/bin && ln -sf "$PWD/.venv/bin/slipring" ~/.local/bin/slipring
+    ./scripts/install-macos.sh
 
-Intel Macs also need `xcode-select --install`. Apple Silicon is the faster Mac target.
+The script installs Homebrew if needed, then `uv`, `git`, `ffmpeg`, OBS Studio, BlackHole 2ch and Slipring's Python packages. After it finishes:
+
+1. Open OBS, allow the permissions it asks for, click **Start Virtual Camera**, then **Stop Virtual Camera**, and quit OBS.
+2. Allow **Camera** and **Microphone** for Terminal when asked.
+3. Test with `uv run python tools/test_card.py 20`, then run `uv run slipring run`.
+4. In Meet, choose camera **OBS Virtual Camera**, mic **BlackHole 2ch**, and your headphones as speaker.
+
+Restart the Mac if BlackHole was just installed. Full detail is in [docs/setup-macos.md](docs/setup-macos.md).
 
 ## Install on Linux
 

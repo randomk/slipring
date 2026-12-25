@@ -144,6 +144,9 @@ def run() -> int:
 
 def main(arguments=None) -> int:
     arguments = sys.argv[1:] if arguments is None else arguments
+    if arguments in (["-h"], ["--help"]):
+        print(__doc__)
+        return 0
     if arguments == ["run"]:
         return run()
     if len(arguments) != 1 or arguments[0] not in ("toggle", "retake", "mute", "status", "quit"):

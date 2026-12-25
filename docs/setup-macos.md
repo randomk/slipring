@@ -8,13 +8,25 @@ Slipring on a Mac uses:
 - **OBS Virtual Camera** so Google Meet can see the processed picture
 - **BlackHole 2ch** so Meet can hear your voice plus the vanish and arrive sounds
 
-## 1. Homebrew packages
+## 1. One-command install
 
-Install [Homebrew](https://brew.sh) if needed, then:
+From a clone of this repository:
+
+    ./scripts/install-macos.sh
+
+The script checks that it is running on macOS, detects Apple Silicon or Intel, puts Homebrew on `PATH` (`/opt/homebrew/bin` or `/usr/local/bin`), and installs anything that is missing: Homebrew itself if needed, `uv`, `git`, `ffmpeg`, OBS Studio, BlackHole 2ch, Python 3.12, the Python packages, the tracking models and the default settings. It finishes with a short doctor check.
+
+Run it again whenever you want to repair or update the install.
+
+If you prefer to install the pieces yourself:
 
     brew install uv git ffmpeg
     brew install --cask obs
     brew install blackhole-2ch
+    uv sync
+    uv run python tools/fetch_models.py
+    uv run python -m slipring.config
+    mkdir -p ~/.local/bin && ln -sf "$PWD/.venv/bin/slipring" ~/.local/bin/slipring
 
 Restart the Mac after BlackHole so the new audio device appears.
 
@@ -34,14 +46,7 @@ Intel Macs also need Apple's command-line tools, because one graphics library is
 
 Use Google Meet in **Chrome**. Safari often hides virtual cameras.
 
-## 3. Install Slipring
-
-From the folder you cloned:
-
-    uv sync
-    uv run python tools/fetch_models.py
-    uv run python -m slipring.config
-    mkdir -p ~/.local/bin && ln -sf "$PWD/.venv/bin/slipring" ~/.local/bin/slipring
+## 3. After the installer
 
 `uv sync` picks Apple Silicon packages on an M-series Mac, and the last Intel-compatible MediaPipe and ONNX Runtime wheels on an Intel Mac.
 

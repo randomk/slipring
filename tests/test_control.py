@@ -173,6 +173,11 @@ def test_command_when_not_running(program, capsys):
     assert "slipring run" in capsys.readouterr().err
 
 
+def test_help_prints_the_commands(capsys):
+    assert cli.main(["--help"]) == 0
+    assert "slipring" in capsys.readouterr().out.lower()
+
+
 def test_hotkey_commands_start_fast():
     """They must not load the camera, the GPU or the models."""
     code = "import sys, slipring.cli; print(any(m in sys.modules for m in ('cv2', 'mediapipe', 'onnxruntime', 'numpy')))"
