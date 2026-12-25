@@ -61,7 +61,8 @@ Then follow [docs/setup.md](docs/setup.md) for the virtual camera, the `slipring
 ## Before a meeting (about a minute)
 1. Set your lights and chair. Turn off any tracking the camera does itself. Put your headphones on.
 2. Close whatever is using the webcam, then run `slipring run`.
-3. Sit still while the camera settles, step out when told, and come back after the beep.
+3. Sit still while the camera settles, step out when told, and come back after the beep. The label on your screen leads you
+   through this. The gesture works from the beep on.
 4. In the call choose the virtual camera and mic, and **your headphones as speaker**. Never pick a speaker with
    Slipring or BlackHole in its name: the call would hear itself. If the camera is not listed, reload the page.
 
@@ -75,7 +76,7 @@ You start invisible. **Your mic is live the whole time.**
 ## Controls
 | | |
 |---|---|
-| Two fingertips together at the forehead or temple, held 0.4 s | Vanish or appear |
+| Tips of index and middle finger together at the forehead or temple, the others folded, held 0.4 s. Either hand | Vanish or appear |
 | `slipring toggle` | The same, even if the gesture is not seen |
 | `slipring retake` | New room photo; 30 seconds to step out |
 | `slipring mute` | Mute or unmute your voice; the effects are still heard. On Linux this still works after Slipring has stopped |
@@ -87,10 +88,13 @@ You start invisible. **Your mic is live the whole time.**
 On a Mac, bind those commands in Shortcuts or Karabiner. See [docs/setup-macos.md](docs/setup-macos.md).
 
 ## If something goes wrong
+- **The gesture does nothing:** the label says **GESTURE SEEN, KEEP HOLDING** as soon as it sees you do it. If it never does, get
+  your face and the whole hand into the picture, keep the thumb off the two fingers, and turn on a light. If it goes away
+  again, hold a little longer. `slipring toggle` always works.
 - **Slipring stops during a call:** the call keeps your voice on Linux. On a Mac, choose your real camera and mic, or run `slipring run` again.
 - **No voice after quitting:** on Linux a mute outlives Slipring. Run `slipring mute`, or choose your real mic in the call. On a Mac the virtual mic stops with Slipring.
 - **No beep after stepping out:** after 12 seconds, the terminal and the label say what is in the way and where in the picture:
-  something shaped like a person, or something moving.
+  something shaped like a person, or something moving. An empty chair that looks like a person only delays the beep by a few seconds.
 - **"The camera is in use":** the message names the program. Close it there.
 - **You moved something, or the light changed a lot:** take a new room photo.
 - **The virtual camera is missing after a kernel update:** restart the computer.

@@ -97,6 +97,7 @@ A simple Shortcuts recipe: create a shortcut that runs a shell script with one o
 ## If something goes wrong
 
 - **Camera permission:** System Settings → Privacy & Security → Camera. Restart Terminal after allowing it. Start Slipring from Terminal so macOS can show the prompt.
+- **The gesture does nothing:** watch the label in the corner of your screen. Until the beep it says what Slipring is waiting for; after that it says **GESTURE SEEN, KEEP HOLDING** as soon as it sees the gesture. See the README for what helps.
 - **OBS Virtual Camera missing:** open OBS, start and stop the virtual camera once, approve the extension, then reload Meet. On Sequoia and Tahoe the extension toggle is in **System Settings → General → Login Items & Extensions → Camera Extensions**. On older macOS look under **Privacy & Security**.
 - **BlackHole missing:** restart after `brew install blackhole-2ch`, then look for **BlackHole 2ch** in Audio MIDI Setup.
 - **The call cannot hear you after quitting:** on a Mac the virtual mic stops with Slipring. Choose the MacBook microphone in Meet, or run `slipring run` again.

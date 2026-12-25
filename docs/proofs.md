@@ -93,3 +93,36 @@ Not recorded: exact counts, and the closing numbers of the 30-minute run. The la
 ## 9. Final version, 2026-12-23
 The user tested the version with the review fixes ("the tests worked perfectly fine") and recorded 13 s in OBS.
 In that recording all 5 blinks have their sound: each starts between 27 ms before and 46 ms after the biggest picture change. **PASS**
+
+## 10. The gesture on a MacBook, 2026-12-25
+The user's report: teleporting with the gesture in Meet does not work easily. MacBook Air M3, macOS 26.6.
+
+There was no footage from the Mac, so the demo clip stood in for the camera: 7 real gestures by both hands, each held 1.2 s
+between pauses, after a stretch of empty room. The same scene was also mirrored, moved, enlarged and darkened. Gestures that fired, of 7:
+
+| Seen as | Before | After | | Seen as | Before | After |
+|---|---|---|---|---|---|---|
+| Mirrored by Meet, as in the clip | 6 | 7 | | Far away | 5 | 7 |
+| As the camera saw it | 7 | 7 | | Far away, mirrored | 7 | 7 |
+| Close | 6 | 7 | | At the left edge | 3 | 7 |
+| Close, mirrored | 7 | 7 | | At the right edge | 0 | 6 |
+| Very close | 2 | 7 | | In the dark | 4 | 7 |
+| Very close, mirrored | 4 | 7 | | In the dark, mirrored | 5 | 7 |
+
+Together 56 of 84 before, 83 after. In the one still missed, the hand is outside the picture. No fires between gestures, in either.
+
+Causes, each with its own test:
+- The face tracker followed things on a shelf (score 0.45) while the user was out for the room photo, and never came back to the
+  user (0.86). It only looked at the middle of the picture. Black borders and dark pictures spoiled the hand model's input, and
+  that model often finds a hand only in the mirror image. One side of the face was allowed less room than the other.
+- The outline was wrong on a Mac: CoreML's default model format loses heads and raised arms. In the format used now it is
+  identical to the processor's.
+- With a correct outline, the empty gaming chair counts as a person, so the photo was never taken and no gesture could work.
+- The on-screen label never appeared on this Mac: with Tcl 9 its messages got lost, and it would have been behind the call.
+
+Whole engine in real time, sending to the OBS Virtual Camera: 7 of 7, 30.0 pictures a second, 0% late, delay p95 23 ms.
+Processor use fell from 472% to 229% of one core; waiting threads had kept three cores busy.
+
+Not done yet: a live run with the Mac's own camera and microphone in a Meet call. The 10 minutes of trying to fool the detector
+(section 3) are private to the first author, so they were not repeated after two limits were loosened: the right side of the face
+(1.05 to 1.25 face widths, the same as the left) and the thumb (0.5 to 0.36 palms). If it fires by accident, raise `hold`.
