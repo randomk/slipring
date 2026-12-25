@@ -77,6 +77,7 @@ class Engine:
             accepted = self._machine.toggle(self._matte.healthy and fresh, self._camera.ok)
             if accepted:
                 self._toggled_by, self._toggled_at = by, now
+                self._notice_until = -1e9  # whatever it said, the user has moved on
             return accepted
 
     def retake(self, patience: float = 0.0) -> bool:
@@ -120,13 +121,17 @@ class Engine:
             warnings.append("The effect failed. Cutting straight to the room.")
         if self._changed:
             warnings.append("The room has changed since the photo. Retake it.")
+        holding = self._hum is not None and self._camera.ok and self._watcher.healthy
         times = self._sends
         fps = (len(times) - 1) / (times[-1] - times[0]) if len(times) > 1 else 0.0
         return {"state": "STARTING" if self._photo is None else self._machine.state.name, "mic_muted": mic.muted,
-                "mic_lost": mic.lost, "warnings": warnings, "fps": round(fps, 1)}
+                "mic_lost": mic.lost, "holding": holding, "warnings": warnings, "fps": round(fps, 1)}
 
     def on_gesture(self, event: Event):
         if self._photo is None:
+            if event is Event.FIRE:  # silence would look like a gesture that does not work
+                self._tell("Gesture seen, but there is no photo of the empty room yet. " +
+                           ("Step out of the picture and wait for the beep." if self._locked else "Sit still a little longer."))
             return
         if self._hum is not None:
             self._player.stop(self._hum)
@@ -249,7 +254,8 @@ class Engine:
         self._seated_since = self._seated_since or t
         if t - self._seated_since < SEATED_FOR:
             return
-        self._say("Settling the camera, about 25 seconds. Stay seated and keep still.")
+        if self._camera.lockable:
+            self._say("Settling the camera, about 25 seconds. Stay seated and keep still.")
         rows = np.flatnonzero((person > 0.5).any(1))
         top = 2 * int(rows[0])
         columns = np.flatnonzero((person[rows[0]:rows[0] + 90] > 0.5).any(0))  # the head
@@ -257,7 +263,7 @@ class Engine:
             self._say("This camera's settings cannot be locked, so the room may change brightness a little when you vanish.")
         self._hint_at = self._clock.now() + HINT_AFTER
         self._locked, self._capture = True, RoomCapture()
-        self._say("Now step out of the picture and put the chair back. Wait for the beep.")
+        self._tell("Now step out of the picture and put the chair back. Wait for the beep.", HINT_AFTER)
 
     def _try_photo(self, capture, frame, person, t):
         first = self._photo is None
@@ -273,7 +279,7 @@ class Engine:
         self._photo = photo
         self._player.play(self._sounds["ready"], local=True)
         if first:
-            self._say(f"Room photo taken. You are INVISIBLE and your mic is {'MUTED' if self._mic_state.muted else 'LIVE'}. "
-                      "Hold the gesture to appear.")
+            self._tell(f"Room photo taken. You are INVISIBLE and your mic is {'MUTED' if self._mic_state.muted else 'LIVE'}. "
+                       "To appear, hold two fingers together at your forehead.")
         else:
             self._tell("New room photo taken.")

@@ -14,12 +14,14 @@ REMINDER = """Slipring. Before you start:
   - Wear headphones, or the call will hear the sounds twice.
   - Turn the camera's own AI tracking off.
   - In the call, choose camera "Slipring", mic "Slipring-Mic", and your headphones as speaker.
+  - The gesture: tips of index and middle finger together at your forehead or temple, the others folded. Either hand.
 """
 MAC_REMINDER = """Slipring. Before you start:
   - Wear headphones, or the call will hear the sounds twice.
   - Close Photo Booth, FaceTime, Zoom and any other app using the camera.
   - In the call, choose camera "OBS Virtual Camera", mic "BlackHole 2ch", and your headphones as speaker.
   - Never pick BlackHole as the speaker: the call would hear itself.
+  - The gesture: tips of index and middle finger together at your forehead or temple, the others folded. Either hand.
 """
 
 

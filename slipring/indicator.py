@@ -3,6 +3,7 @@
 It only ever appears on the user's screens, never in the meeting's picture. A full-screen share does include it.
 """
 import json
+import queue
 import sys
 import threading
 
@@ -28,6 +29,8 @@ def describe(status: dict) -> tuple[str, list[str]]:
     """The label's text (empty when hidden) and the smaller lines under it."""
     word = {"PRESENT": "", "STARTING": "STARTING"}.get(status["state"], "INVISIBLE")
     text = f"{word}, MIC {_mic(status)}" if word else ""
+    if status.get("holding"):
+        text = "GESTURE SEEN, KEEP HOLDING"
     muted = ["Mic muted"] if status["state"] == "PRESENT" and status["mic_muted"] else []
     return text, muted + status["warnings"]
 
@@ -105,7 +108,6 @@ def main_tk(corner: str, monitor: str):
     root = tk.Tk()
     root.withdraw()
     root.overrideredirect(True)
-    root.attributes("-topmost", True)
     try:
         root.attributes("-alpha", 0.94)
     except tk.TclError:
@@ -113,7 +115,7 @@ def main_tk(corner: str, monitor: str):
     box = tk.Frame(root, bg="#141018", highlightbackground="#ff8c80", highlightthickness=2, padx=16, pady=10)
     box.pack()
     state = tk.Label(box, bg="#141018", fg="#ffb3a8", font=("Helvetica", 17, "bold"))
-    below = tk.Label(box, bg="#141018", fg="#ffd479", font=("Helvetica", 13), justify="left")
+    below = tk.Label(box, bg="#141018", fg="#ffd479", font=("Helvetica", 13), justify="left", wraplength=460)
     state.pack(), below.pack()
     shown = [None]
 
@@ -133,25 +135,33 @@ def main_tk(corner: str, monitor: str):
         below.config(text="\n".join(lines))
         if text or lines:
             root.deiconify()
+            root.attributes("-topmost", False)  # macOS forgets this each time the window is hidden: without it the
+            root.attributes("-topmost", True)   # label ends up behind the call
             place()
         else:
             root.withdraw()
+
+    # Tk may only be touched from this thread: with Tcl 9, root.after() called from another one is silently lost.
+    todo = queue.SimpleQueue()
 
     def listen():
         status = {"mic_muted": False}
         for line in sys.stdin:
             status = json.loads(line)
             if status.get("quit"):
-                root.after(0, root.destroy)
+                todo.put(root.destroy)
                 return
-            text, extra = describe(status)
-            root.after(0, lambda t=text, e=extra: show(t, e))
-        text = stopped(status)
-        extra = ["Choose your real camera and mic in the call, or start Slipring again."]
-        root.after(0, lambda: show(text, extra))
-        root.after(20000, root.destroy)
+            todo.put(lambda shot=describe(status): show(*shot))
+        todo.put(lambda: show(stopped(status), ["Choose your real camera and mic in the call, or start Slipring again."]))
+        todo.put(lambda: root.after(20000, root.destroy))
+
+    def work():
+        root.after(50, work)  # first, so that destroying the window is the last thing done
+        while not todo.empty():
+            todo.get()()
 
     threading.Thread(target=listen, daemon=True).start()
+    work()
     root.mainloop()
 
 

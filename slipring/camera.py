@@ -117,6 +117,7 @@ class Camera:
         self._newest, self._locked, self._closing = None, None, threading.Event()
         self._settling = threading.Lock()
         self._cap = None
+        self.lockable = not DARWIN  # macOS offers no exposure, white balance or focus lock for a MacBook's camera
         if DARWIN:  # permission first, on this thread: the capture thread cannot show the prompt
             try:
                 authorize_camera(device)
@@ -227,6 +228,8 @@ class Camera:
         measures the automatic picture and searches for settings that reproduce it. face is (x, y, w, h), for focus.
         False, with nothing changed, if this camera does not have all the controls that needs.
         """
+        if not self.lockable:
+            return False
         with self._settling:
             try:
                 self._read()

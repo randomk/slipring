@@ -22,6 +22,8 @@ def leaked(picture):
 
 
 class Camera:
+    lockable = True
+
     def __init__(self):
         self.frame, self.t, self.ok, self.locked = SEATED, 0.0, True, None
 
@@ -419,6 +421,24 @@ def test_start_explains_why_there_is_no_photo_yet(blink):
     assert rig.state == "GONE" and not any("someone" in w for w in rig.engine.status()["warnings"])
 
 
+def test_a_gesture_before_the_photo_says_what_is_missing(blink):
+    rig = Rig(blink)
+    rig.engine.on_gesture(Event.FIRE)
+    assert "sit still" in rig.said[-1].lower()
+    rig.run(40)
+    rig.engine.on_gesture(Event.HOLD_START), rig.engine.on_gesture(Event.FIRE)
+    assert "step out" in rig.said[-1].lower() and rig.said[-1] in rig.engine.status()["warnings"]
+    assert rig.state == "STARTING" and not rig.player.log
+
+
+def test_status_shows_a_gesture_being_held(rig):
+    assert rig.engine.status()["holding"] is False
+    rig.engine.on_gesture(Event.HOLD_START)
+    assert rig.engine.status()["holding"] is True
+    rig.engine.on_gesture(Event.ABANDON)
+    assert rig.engine.status()["holding"] is False
+
+
 def test_a_chair_shaped_like_a_person_does_not_stop_the_start(blink):
     rig = Rig(blink)
     rig.run(40)
@@ -427,3 +447,29 @@ def test_a_chair_shaped_like_a_person_does_not_stop_the_start(blink):
     assert rig.state == "STARTING"
     rig.run(2 * 30)
     assert rig.state == "GONE"
+
+
+def test_the_label_leads_through_the_start(blink):
+    """The terminal may be behind the call by then."""
+    rig = Rig(blink)
+    rig.run(40)
+    assert any("step out" in w.lower() for w in rig.engine.status()["warnings"])
+    rig.camera.frame = EMPTY
+    rig.run(45)
+    assert any("to appear" in w.lower() for w in rig.engine.status()["warnings"])
+    rig.camera.frame = SEATED
+    rig.run(5)
+    assert rig.engine.toggle() and rig.engine.status()["warnings"] == []
+
+
+def test_no_wait_is_announced_for_a_camera_that_cannot_be_locked(blink):
+    rig = Rig(blink)
+    rig.camera.lockable, rig.camera.lock = False, lambda face=None: False
+    rig.run(40)
+    assert not any("25 seconds" in s for s in rig.said) and "step out" in rig.said[-1].lower()
+
+
+def test_a_hold_cut_off_by_the_camera_does_not_hide_the_mic(rig):
+    rig.engine.on_gesture(Event.HOLD_START)
+    rig.camera.ok = False
+    assert rig.engine.status()["holding"] is False

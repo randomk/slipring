@@ -226,6 +226,13 @@ def test_label_text(state, muted, warnings, label, below):
     assert describe({"state": state, "mic_muted": muted, "warnings": warnings}) == (label, below)
 
 
+@pytest.mark.parametrize("state", ["GONE", "PRESENT"])
+def test_label_says_that_the_gesture_is_seen(state):
+    status = {"state": state, "mic_muted": False, "warnings": []}
+    assert describe(status | {"holding": True})[0] == "GESTURE SEEN, KEEP HOLDING"
+    assert describe(status | {"holding": False}) == describe(status)
+
+
 def test_label_never_calls_a_lost_mic_live():
     status = {"state": "GONE", "mic_muted": False, "mic_lost": True, "warnings": []}
     assert describe(status)[0] == "INVISIBLE, MIC LOST"

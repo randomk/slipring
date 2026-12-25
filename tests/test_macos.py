@@ -1,4 +1,6 @@
-"""macOS backends, exercised with fakes so they can run on Linux too. The last one needs a real Mac."""
+"""macOS backends, exercised with fakes so they can run on Linux too. The last two need a real Mac."""
+import json
+import subprocess
 import sys
 import threading
 
@@ -168,6 +170,15 @@ def test_mac_camera_asks_for_permission_before_the_worker_opens_it(monkeypatch, 
     assert order[0] == ("auth", "0", True) and "open" in order
 
 
+def test_a_mac_camera_is_never_locked(monkeypatch, tmp_path, caplog):
+    monkeypatch.setattr(camera, "DARWIN", True)
+    monkeypatch.setattr(camera, "authorize_camera", lambda device: None)
+    cam = Camera("0", saved=tmp_path / "camera.json", opener=lambda device: _Frames())
+    assert cam.lockable is False and cam.lock() is False
+    cam.close()
+    assert not caplog.records  # no word about a missing v4l2-ctl
+
+
 def test_denied_mac_camera_permission_is_a_camera_missing_error(monkeypatch, tmp_path):
     monkeypatch.setattr(camera, "DARWIN", True)
 
@@ -190,6 +201,19 @@ def test_linux_camera_start_does_not_ask_macos_for_permission(monkeypatch, tmp_p
 
 
 on_a_mac = pytest.mark.skipif(sys.platform != "darwin", reason="needs a Mac")
+
+
+@on_a_mac
+def test_the_label_hears_what_it_is_told():
+    """With Tcl 9 every message was lost on its way to the window. Told only PRESENT, the label stays hidden."""
+    label = subprocess.Popen([sys.executable, "slipring/indicator.py", "top-right", "all"], stdin=subprocess.PIPE, text=True)
+    for status in ({"state": "PRESENT", "mic_muted": False, "warnings": []}, {"quit": True}):
+        label.stdin.write(json.dumps(status) + "\n")
+        label.stdin.flush()
+    try:
+        assert label.wait(timeout=10) == 0
+    finally:
+        label.kill()
 
 
 @on_a_mac
